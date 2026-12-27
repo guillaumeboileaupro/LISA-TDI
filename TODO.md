@@ -6,3 +6,13 @@
 - [ ] **TDI-04 - Compose signal and noise observations**: Use configurable link-level inputs to generate TDI time series and spectra without requiring a specific noise implementation.
 - [ ] **TDI-05 - Qualify spectral and channel consistency**: Check delay composition, channel transformations, spectral normalization, numerical convergence, noise propagation and physical reference comparisons.
 - [ ] **TDI-06 - Optimize and distribute TDI computations**: Measure native CPU/GPU opportunities, memory scaling and numerical agreement before release.
+
+## Implementation checkpoints
+
+Complete these checkpoints within their parent tasks; keep the parent open until its acceptance checks are satisfied.
+
+- [ ] **TDI-01.1 - Specify directed links and time-dependent delays**: Define link signs, evaluation time, interpolation and composition order; test constant delays and changing arm lengths independently.
+- [ ] **TDI-02.1 - Implement generation-specific TDI combinations**: Document the link sequences and basis conventions; compare independent calculations under static-arm and time-dependent cases, including laser noise residuals.
+- [ ] **TDI-03.1 - Develop directional response maps**: Define sky frame, polarization, time/frequency grids and HEALPix ordering. Test isotropic and simple multipole inputs and resolution convergence.
+- [ ] **TDI-04.1 - Build SGWB injection and channel diagnostics**: Use independent synthetic signal/noise fixtures. Check time-series sampling, PSD/CSD normalization and signal-only/noise-only/combined consistency.
+- [ ] **TDI-05.1 - Validate complex channel-basis covariance**: Compare channel transformations to explicit matrix multiplication and check low-frequency cancellation, cross-channel phase and non-diagonal noise.

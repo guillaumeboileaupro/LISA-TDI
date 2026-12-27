@@ -54,3 +54,19 @@ Measure native CPU/GPU opportunities, memory scaling and numerical agreement bef
 2. Implement the domain-specific functionality and compare against documented references.
 3. Integrate compatible dependency releases with contract tests.
 4. Qualify Linux distribution artifacts and document limitations.
+
+## Implementation sequence and acceptance
+
+Own measurement links, delay composition and LISA channel response. Consume noise and source contracts, not statistical inference implementations.
+
+Start with contracts and independently runnable synthetic fixtures. Implement model families in isolation; integrate only compatible interfaces. Run scientific reference comparisons separately from software checks.
+
+| Checkpoint | Parent | Work | Acceptance evidence |
+| --- | --- | --- | --- |
+| TDI-01.1 | TDI-01 | Specify directed links and time-dependent delays | Define link signs, evaluation time, interpolation and composition order; test constant delays and changing arm lengths independently. |
+| TDI-02.1 | TDI-02 | Implement generation-specific TDI combinations | Document the link sequences and basis conventions; compare independent calculations under static-arm and time-dependent cases, including laser noise residuals. |
+| TDI-03.1 | TDI-03 | Develop directional response maps | Define sky frame, polarization, time/frequency grids and HEALPix ordering. Test isotropic and simple multipole inputs and resolution convergence. |
+| TDI-04.1 | TDI-04 | Build SGWB injection and channel diagnostics | Use independent synthetic signal/noise fixtures. Check time-series sampling, PSD/CSD normalization and signal-only/noise-only/combined consistency. |
+| TDI-05.1 | TDI-05 | Validate complex channel-basis covariance | Compare channel transformations to explicit matrix multiplication and check low-frequency cancellation, cross-channel phase and non-diagonal noise. |
+
+Record the exact test command, input/model versions, expected quantities and tolerance rationale in the validation documentation. Mark a checkpoint complete only when its required evidence exists.
