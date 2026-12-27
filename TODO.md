@@ -16,3 +16,7 @@ Complete these checkpoints within their parent tasks; keep the parent open until
 - [ ] **TDI-03.1 - Develop directional response maps**: Define sky frame, polarization, time/frequency grids and HEALPix ordering. Test isotropic and simple multipole inputs and resolution convergence.
 - [ ] **TDI-04.1 - Build SGWB injection and channel diagnostics**: Use independent synthetic signal/noise fixtures. Check time-series sampling, PSD/CSD normalization and signal-only/noise-only/combined consistency.
 - [ ] **TDI-05.1 - Validate complex channel-basis covariance**: Compare channel transformations to explicit matrix multiplication and check low-frequency cancellation, cross-channel phase and non-diagonal noise.
+
+## Current implementation evidence
+
+- symmetric_noise_psd projects normalized position and integrated acceleration terms into an equal-arm stationary XYZ covariance and A/E/T eigenvalues. See [validation](docs/VALIDATION.md). Further acceptance checks remain open.

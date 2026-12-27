@@ -20,3 +20,8 @@
 - TDI-06: Measure native CPU/GPU opportunities, memory scaling and numerical agreement before release.
 
 Scientific results and performance targets are not established by documentation or contract tests alone.
+
+## Analytic spectral reference
+
+- TDI-05.1: Eq. (36)-(37) of [Boileau et al. (2021), arXiv:2105.04283v2](https://arxiv.org/abs/2105.04283v2). Tests verify covariance eigenvalues, trace, quarter-cycle phase and low-frequency T-channel optical and acceleration limits, with relative tolerance 1e-12 where applicable.
+- The phase uses one-way light travel time. The T eigenvalue is evaluated without subtraction of nearly equal PSDs. This is a stationary equal-arm reference, not a delay-chain implementation, unequal-arm response, full LISA covariance or independently reproduced scientific forecast.
