@@ -1,0 +1,24 @@
+package:
+  name: lisa-tdi
+  version: 0.1.0.dev0
+
+source:
+  path: ../..
+
+build:
+  number: 0
+  noarch: python
+  script: "{{ PYTHON }} -m pip install . --no-deps --no-build-isolation -v"
+
+requirements:
+  host:
+    - python >=3.10
+    - pip
+    - setuptools >=68
+  run:
+    - python >=3.10
+
+about:
+  license: GPL-3.0-only
+  license_file: LICENSE
+  home: https://github.com/guillaumeboileaupro/LISA-TDI

@@ -1,2 +1,39 @@
 # LISA-TDI
+
 LISA time-delay interferometry observables, delay operators and detector response.
+
+## Scope
+
+Link measurement and delay contracts, TDI channels, response operators, directional response maps and reproducible time-series and spectral diagnostics.
+
+## Development status
+
+`integer_delay` is a streaming integer-sample reference operation with explicit fill at the leading boundary. It is not a physical time-varying TDI implementation.
+
+## Technology
+
+Python; optional Rust and C++ numerical kernels. Linux is the target platform. Releases are distributed through GitHub Releases and applicable Python and Conda package channels.
+
+## Dependencies
+
+| Repository | Integration role |
+| --- | --- |
+| [GW-Core](https://github.com/guillaumeboileaupro/GW-Core) | Planned required integration dependency |
+| [LISA-Noise](https://github.com/guillaumeboileaupro/LISA-Noise) | Optional adapter or integration |
+
+## Development
+
+```bash
+PYTHONPATH=src python3 -m unittest discover -s tests -v
+```
+
+- [Requirements](SPECIFICATIONS.md)
+- [Architecture](ARCHITECTURE.md)
+- [Development plan](DEV_PLAN.md)
+- [Tasks](TODO.md)
+- [Validation](docs/VALIDATION.md)
+- [User workflows](docs/USER_EXPERIENCE.md)
+
+## Licence
+
+GPL-3.0-only. See [LICENSE](LICENSE).
