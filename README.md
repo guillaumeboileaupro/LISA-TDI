@@ -10,6 +10,8 @@ Link measurement and delay contracts, TDI channels, response operators, directio
 
 `integer_delay` is a streaming integer-sample reference operation with explicit fill at the leading boundary. It is not a physical time-varying TDI implementation.
 
+The sky-averaged response approximation explicitly used in the 2021 modulated Galactic foreground study is available as a named reference function.
+
 symmetric_noise_psd projects normalized position and integrated acceleration terms into an equal-arm stationary XYZ covariance and A/E/T eigenvalues.
 
 ## Technology

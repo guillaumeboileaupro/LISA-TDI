@@ -20,3 +20,7 @@ Complete these checkpoints within their parent tasks; keep the parent open until
 ## Current implementation evidence
 
 - symmetric_noise_psd projects normalized position and integrated acceleration terms into an equal-arm stationary XYZ covariance and A/E/T eigenvalues. See [validation](docs/VALIDATION.md). Further acceptance checks remain open.
+
+## Current spectral research implementation
+
+- The sky-averaged response approximation explicitly used in the 2021 modulated Galactic foreground study is available as a named reference function. See [validation](docs/VALIDATION.md). Further acceptance criteria remain open.

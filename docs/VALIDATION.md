@@ -25,3 +25,8 @@ Scientific results and performance targets are not established by documentation 
 
 - TDI-05.1: Eq. (36)-(37) of [Boileau et al. (2021), arXiv:2105.04283v2](https://arxiv.org/abs/2105.04283v2). Tests verify covariance eigenvalues, trace, quarter-cycle phase and low-frequency T-channel optical and acceleration limits, with relative tolerance 1e-12 where applicable.
 - The phase uses one-way light travel time. The T eigenvalue is evaluated without subtraction of nearly equal PSDs. This is a stationary equal-arm reference, not a delay-chain implementation, unequal-arm response, full LISA covariance or independently reproduced scientific forecast.
+
+## Spectral research reference
+
+- TDI-03.1 / TDI-04.1: Eq. (25) of [Boileau et al. 2021](https://arxiv.org/abs/2105.04283v2) is tested at multiple phases, including low-frequency and high-frequency limits.
+- Equation (24) uses 3 H0^2/(4 pi^2 f^3). For a total one-sided strain ASD-squared convention using 3 H0^2/(2 pi^2 f^3), the matching response power is R/2. This is an explicit conversion of conventions, not a claim that the approximation constitutes a validated moving-arm detector response.
