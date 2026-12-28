@@ -47,3 +47,7 @@ of rounded XYZ spectra.
 
 The shared contract cannot identify the physical TDI generation, moving
 arm response or link-level noise model. Those acceptance checks remain open.
+
+## Static optical link transfer
+
+Directed links are sender, receiver in order 12, 21, 13, 31, 23, 32. For D = exp(-2 pi i f L/c), the X row is (1-D^2)(y31 + D y13 - y21 - D y12), with cyclic Y and Z. Propagation uses W C W^H. Equal uncorrelated optical powers give the analytic XYZ auto and cross powers in the existing equal-arm reference. Four frequencies from 1e-6 to 0.018 Hz agree to 2e-14 relative tolerance in XYZ, with AET cancellation checked using 2e-15 times the A/E power as an absolute tolerance. A separate complex rank-one input compares the direct cyclic formula, including exact DC cancellation and cross phase. This is additive optical noise only; integrated acceleration requires a separately justified proof-mass transfer. No moving-arm or laser-noise qualification is implied.

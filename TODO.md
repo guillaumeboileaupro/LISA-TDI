@@ -26,3 +26,5 @@ Complete these checkpoints within their parent tasks; keep the parent open until
 - The sky-averaged response approximation explicitly used in the 2021 modulated Galactic foreground study is available as a named reference function. See [validation](docs/VALIDATION.md). Further acceptance criteria remain open.
 
 - TDI-05.1: Complex covariance transformation verified in the explicit channel basis. See `tests/test_channel_basis.py` and [validation](docs/VALIDATION.md).
+
+- TDI-02.1 / TDI-04.1 (partial): Explicit static equal-arm optical-link covariance transfer, including independent reference powers and correlated complex phase. Time-dependent and laser-noise cases, proof-mass topology and time-domain SGWB injection remain open.

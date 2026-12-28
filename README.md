@@ -50,3 +50,7 @@ Install the integration with the pinned test dependencies above.
 `SpectralMatrix` objects. The basis uses A=(2X-Y-Z)/sqrt(6),
 E=(Z-Y)/sqrt(2), T=(X+Y+Z)/sqrt(3). Correlated complex spectra and
 channel order are preserved by the corresponding matrix operations.
+
+### Static optical-link covariance propagation
+
+`lisa_tdi.optical_links` propagates a six-link normalized optical path-length CSD into XYZ with a frequency-dependent static equal-arm Michelson transfer. The output is compatible with `xyz_to_aet`. This is not a moving-arm delay solver, laser-noise qualification or proof-mass acceleration topology.
