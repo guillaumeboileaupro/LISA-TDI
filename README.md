@@ -22,13 +22,14 @@ Python; optional Rust and C++ numerical kernels. Linux is the target platform. R
 
 | Repository | Integration role |
 | --- | --- |
-| [GW-Core](https://github.com/guillaumeboileaupro/GW-Core) | Planned required integration dependency |
+| [GW-Core](https://github.com/guillaumeboileaupro/GW-Core) | Spectral integration (optional extra) |
 | [LISA-Noise](https://github.com/guillaumeboileaupro/LISA-Noise) | Optional adapter or integration |
 
 ## Development
 
 ```bash
-PYTHONPATH=src python3 -m unittest discover -s tests -v
+python3 -m pip install -r requirements-test.txt -e ".[spectral]"
+python3 -m unittest discover -s tests -v
 ```
 
 - [Requirements](SPECIFICATIONS.md)
@@ -41,3 +42,11 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 ## Licence
 
 GPL-3.0-only. See [LICENSE](LICENSE).
+
+### Complex XYZ and AET spectra
+
+Install the integration with the pinned test dependencies above.
+`lisa_tdi.channel_basis.xyz_to_aet` and `aet_to_xyz` accept GW-Core
+`SpectralMatrix` objects. The basis uses A=(2X-Y-Z)/sqrt(6),
+E=(Z-Y)/sqrt(2), T=(X+Y+Z)/sqrt(3). Correlated complex spectra and
+channel order are preserved by the corresponding matrix operations.

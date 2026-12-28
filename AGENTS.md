@@ -35,7 +35,8 @@ Own measurement links, delay composition and LISA channel response. Consume nois
 ## Checks
 
 ```bash
-PYTHONPATH=src python3 -m unittest discover -s tests -v
+python3 -m pip install -r requirements-test.txt -e ".[spectral]"
+python3 -m unittest discover -s tests -v
 ```
 
 See [requirements](SPECIFICATIONS.md), [architecture](ARCHITECTURE.md) and [validation](docs/VALIDATION.md).

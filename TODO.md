@@ -15,7 +15,7 @@ Complete these checkpoints within their parent tasks; keep the parent open until
 - [ ] **TDI-02.1 - Implement generation-specific TDI combinations**: Document the link sequences and basis conventions; compare independent calculations under static-arm and time-dependent cases, including laser noise residuals.
 - [ ] **TDI-03.1 - Develop directional response maps**: Define sky frame, polarization, time/frequency grids and HEALPix ordering. Test isotropic and simple multipole inputs and resolution convergence.
 - [ ] **TDI-04.1 - Build SGWB injection and channel diagnostics**: Use independent synthetic signal/noise fixtures. Check time-series sampling, PSD/CSD normalization and signal-only/noise-only/combined consistency.
-- [ ] **TDI-05.1 - Validate complex channel-basis covariance**: Compare channel transformations to explicit matrix multiplication and check low-frequency cancellation, cross-channel phase and non-diagonal noise.
+- [x] **TDI-05.1 - Validate complex channel-basis covariance**: Compare channel transformations to explicit matrix multiplication and check low-frequency cancellation, cross-channel phase and non-diagonal noise.
 
 ## Current implementation evidence
 
@@ -24,3 +24,5 @@ Complete these checkpoints within their parent tasks; keep the parent open until
 ## Current spectral research implementation
 
 - The sky-averaged response approximation explicitly used in the 2021 modulated Galactic foreground study is available as a named reference function. See [validation](docs/VALIDATION.md). Further acceptance criteria remain open.
+
+- TDI-05.1: Complex covariance transformation verified in the explicit channel basis. See `tests/test_channel_basis.py` and [validation](docs/VALIDATION.md).

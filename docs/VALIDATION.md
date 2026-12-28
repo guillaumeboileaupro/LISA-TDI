@@ -30,3 +30,20 @@ Scientific results and performance targets are not established by documentation 
 
 - TDI-03.1 / TDI-04.1: Eq. (25) of [Boileau et al. 2021](https://arxiv.org/abs/2105.04283v2) is tested at multiple phases, including low-frequency and high-frequency limits.
 - Equation (24) uses 3 H0^2/(4 pi^2 f^3). For a total one-sided strain ASD-squared convention using 3 H0^2/(2 pi^2 f^3), the matching response power is R/2. This is an explicit conversion of conventions, not a claim that the approximation constitutes a validated moving-arm detector response.
+
+## Complex XYZ/AET covariance (TDI-05.1)
+
+The explicit orthonormal convention in `channel_basis` is
+A=(2X-Y-Z)/sqrt(6), E=(Z-Y)/sqrt(2), T=(X+Y+Z)/sqrt(3).
+GW-Core schema 1 propagates the full complex one-sided matrix, with
+S_ij=E[X_i X_j*]. Channel order is checked, and the same amplitude unit
+is preserved. Tests use independent complex-vector and diagonal-noise
+fixtures, round trips, equal-arm eigenvalues, low-frequency T suppression
+and Welch estimation before versus after changing basis. Relative
+tolerance 1e-12 is used for spectral comparisons, with a scale-relative
+absolute tolerance near zero. Very small equal-arm T eigenvalues should
+still be evaluated by the analytic stable formula, not by cancellation
+of rounded XYZ spectra.
+
+The shared contract cannot identify the physical TDI generation, moving
+arm response or link-level noise model. Those acceptance checks remain open.

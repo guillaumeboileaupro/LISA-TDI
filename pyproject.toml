@@ -9,5 +9,8 @@ description = "LISA time-delay interferometry observables, delay operators and d
 requires-python = ">=3.10"
 license = {text = "GPL-3.0-only"}
 
+[project.optional-dependencies]
+spectral = ["numpy>=1.26,<3", "gw-core[spectral]==0.1.0.dev0"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
