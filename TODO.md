@@ -28,3 +28,5 @@ Complete these checkpoints within their parent tasks; keep the parent open until
 - TDI-05.1: Complex covariance transformation verified in the explicit channel basis. See `tests/test_channel_basis.py` and [validation](docs/VALIDATION.md).
 
 - TDI-02.1 / TDI-04.1 (partial): Explicit static equal-arm optical-link covariance transfer, including independent reference powers and correlated complex phase. Time-dependent and laser-noise cases, proof-mass topology and time-domain SGWB injection remain open.
+
+- Added explicit historical symmetric A/E/T reference transfer on supplied optical and acceleration spectra; TDI-2 and moving-arm comparison remains open.
