@@ -74,5 +74,5 @@ The six-link time record consumes 786,432 bytes. Local pilot runtime was approxi
 - Independent higher-cadence ESA or LISA Orbits comparison; relativistic barycentric delays and clock/pseudorange conventions.
 - Independent LISA Instrument/PyTDI comparison using matching input measurement/calibration conventions.
 - Full optical-bench and test-mass measurement equations, ranging errors, orbital interpolation convergence and filtering effects.
-- Time-dependent finite-arm GW response, signal-only and mixed observations, then directional and stochastic-background qualification.
+- Leading-order finite-arm harmonic response and signal/noise pilot are now implemented: see [plane-wave validation](PLANE_WAVE_VALIDATION.md). Independent simulator, broadband response, corrections of order v/c, sky integration and SGWB qualification remain open.
 - Multi-segment cyclostationary covariance and source separation; no scientific ML training before these data contracts are qualified.

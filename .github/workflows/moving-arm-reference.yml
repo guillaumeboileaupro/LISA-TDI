@@ -32,3 +32,5 @@ jobs:
         run: python scripts/moving_arm_laser_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Check moving secondary noise and spectral closure
         run: python scripts/moving_arm_secondary_pilot.py "$RUNNER_TEMP/esa-orbits"
+      - name: Check directional signal and mixed complex CSD
+        run: python scripts/moving_arm_signal_pilot.py "$RUNNER_TEMP/esa-orbits"

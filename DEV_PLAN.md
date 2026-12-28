@@ -70,3 +70,16 @@ Start with contracts and independently runnable synthetic fixtures. Implement mo
 | TDI-05.1 | TDI-05 | Validate complex channel-basis covariance | Compare channel transformations to explicit matrix multiplication and check low-frequency cancellation, cross-channel phase and non-diagonal noise. |
 
 Record the exact test command, input/model versions, expected quantities and tolerance rationale in the validation documentation. Mark a checkpoint complete only when its required evidence exists.
+
+## Directional finite-arm qualification sequence
+
+| Checkpoint | Dependency | Acceptance |
+| --- | --- | --- |
+| TDI-03.2a / TDI-04.1a | GeometricDelays, retarded Michelson | Static endpoint/transfer reference, moving direct-vs-sampled and mixed complex CSD closure (internal). |
+| TDI-03.2b | Independent simulator and matched frames | Link-by-link and XYZ/AET complex residual, documented numerical tolerances; no division by response zeros. |
+| TDI-03.2c / TDI-03.2d | Independent response reference | Broadband support and convergence; quantify velocity-dependent physical corrections separately. |
+| TDI-03.3 / TDI-03.4 | TDI-03.2b | Solid angle and polarization convention, isotropic limit and convergence, independent multipole check. |
+| TDI-04.1b / TDI-05.2 | GW-Core provenance, LISA-Noise drivers and TDI-03.3 | Separate component seeds, explicit segment duration/band and response, complex CSD including finite-realization cross terms, calibrated ensemble uncertainty. |
+
+The full parent milestones remain open until the independent references and
+broadband/directional checks are complete.
