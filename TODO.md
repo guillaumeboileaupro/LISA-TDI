@@ -35,3 +35,9 @@ Complete these checkpoints within their parent tasks; keep the parent open until
 
 - [x] Implement static equal-arm X/Y/Z transfer of fractional-frequency link CSDs and the static second-generation factor; compare with the symmetric auto/cross equations and explicitly reject other units (`tests/test_secondary_noise.py`). Reference: [LDC noise equations](https://lisa.pages.in2p3.fr/LDC/_modules/ldc/lisa/noise/noise.html).
 - [ ] Compare small generated time-domain link realizations and transferred XYZ/AET periodograms with analytic covariance; validate transfer zeros and complex cross-spectra before unequal/moving-arm and laser-noise cases. Do not equate fractional frequency and strain, or treat T as generally signal-free.
+
+### First bounded secondary-noise experiment
+
+`scripts/secondary_noise_pilot.py` draws 32 independent 16,384-sample records (5 s cadence, 0.1-80 mHz model band, 2.5 Gm static equal arms), propagates six link noises through the generation-2 transfer, and computes measured A/E/T periodograms. Per-record AET sample data are 393,216 bytes, not retained. The mean ensemble periodogram/model ratios were 1.003218, 1.005346 and 0.999708. Discrete mean-square closure was checked for every record. These results validate internal normalization for this finite periodic stationary model, not the moving constellation, laser cancellation or astrophysical observations.
+
+Run from the repository root with `python -m pip install -r requirements-pilot.txt -e ".[spectral]"` and `python scripts/secondary_noise_pilot.py`.
