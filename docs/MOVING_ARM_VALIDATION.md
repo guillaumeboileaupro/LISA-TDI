@@ -1,0 +1,78 @@
+# Moving-arm Michelson qualification
+
+## Measurement and delay conventions
+
+The six labels (12, 21, 13, 31, 23, 32) are sender-receiver. Literature often uses the inverse convention. All times are seconds relative to one declared TCB epoch. The delay evaluated at reception is
+
+```text
+D_ij x(t) = x(t - tau_ij(t))
+F_ij y(t) = (1 - dot(tau_ij)(t)) y(t - tau_ij(t))
+```
+
+The latter is for fractional-frequency perturbations relative to a common carrier. In a chain, both delay and rate are evaluated at the preceding retarded time. The chain is ordered outermost first; no rearrangement or sum of delays evaluated at the original time is performed. This follows the derivative of a delayed phase (Bayle, Hartwig and Staab, [arXiv:2103.06976](https://arxiv.org/abs/2103.06976), [PRD 104, 023006](https://doi.org/10.1103/PhysRevD.104.023006)). The path definition is the walking-path Michelson convention of [PyTDI](https://lisa.pages.in2p3.fr/LDPG/wg6_inrep/pytdi/content/standard-combinations.html) and consistent with Tinto et al., [arXiv:2212.05967](https://arxiv.org/abs/2212.05967). For spacecraft 1 the two X1 paths are 13121 and 12131, and the two X2 paths are 131212131 and 121313121. Paths are read backwards from reception; Y and Z are cyclic.
+
+`michelson_xyz` evaluates each prefix delay, then performs **one** local barycentric interpolation of the original link record. It returns explicit validity masks per channel; invalid output is NaN. No circular padding, extrapolation or reuse of interpolated records. Phase and fractional frequency are distinct contracts. Degree 15 is the reference default, not an accuracy claim near Nyquist. The qualification pilot restricts the source band to 0.04 times the sampling frequency; interpolation error must be requalified for broader bands or different sampling. For static nonreciprocal propagation, the complex Fourier transfer factors commute and can use cancellation-stable expm1 factors.
+
+## Orbital input
+
+The three OEM files are from the official [ESA LISA science orbit repository](https://github.com/esa/lisa-orbit-files/tree/main/crema_2p0/tcb_time_scale/mida-20deg), CReMA 2.0, MIDA -20 deg. They contain heliocentric SUN/EME2000 positions and velocities in km and km/s with TCB coordinate-time tags. Select the ordinary 3-day oversampled files (not the no-oversampling or hourly/minute files). The pilot pins exact SHA-256 digests and Git blob IDs:
+
+| Spacecraft | SHA-256 | Git blob |
+| --- | --- | --- |
+| 1 | 59a662a2a57fffdac10f339417b3d437d1f1c46a2af7cab75dffd699a28096cb | d9e573066f5e6e15e556e64883a32d1e7c46e1da |
+| 2 | 3e3ddabe5b27e233095136846bd50ea9fcd5939855dc52ad6464654fa5bb21f0 | 3305b2212b9b8752312644e0ae590fbd03c86213 |
+| 3 | 4be88fdd1ae5c00b22d1955a03a8b126ccb94979884a0c2bd09f72c00dbb4633 | 614b31ab49a797b65d04f23d79a8b48d02065540 |
+
+The degree-seven Hermite interpolant uses four adjacent position/velocity states. The one-way light time solves the retarded Euclidean light-cone equation by fixed point, using a moving emitter and receiver, and its rate is derived by implicit differentiation. This is a geometric approximation in the supplied heliocentric coordinate frame. It is **not** a barycentric relativistic light-time solution: solar barycentric motion, Shapiro delay, proper time, pseudorange, ranging error, onboard filtering and clock effects are not included. Time interpolation of the orbit itself has not yet been compared against the dense ESA hourly/minute files or LISA Orbits. Agreement between direct evaluation and the 20 s Hermite delay table only measures numerical interpolation within this model, not the true ranging accuracy.
+
+## Reproduce
+
+Install:
+
+```bash
+python -m pip install -r requirements-pilot.txt -e ".[spectral]"
+python -m unittest discover -s tests -v
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python scripts/moving_arm_laser_pilot.py /path/to/esa/oem
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python scripts/moving_arm_secondary_pilot.py /path/to/esa/oem
+```
+
+The source files and generated time series are not committed. These scripts generate a single finite periodic Gaussian realization in an explicit band, evaluate the link noise at its actual retarded time, and then apply sampled nonperiodic TDI. Separate independent random seeds are used for laser and secondary drivers.
+
+## Local verification, 2026-12-29
+
+29 repository unit tests passed. In addition to equal-arm regression: the affine-delay fixture checks noncommutativity and the chain Jacobian analytically; halving all arm rates scales TDI-1 RMS by about 2 and TDI-2 by about 4; unweighted frequency delay is a deliberate negative control. Static nonreciprocal laser transfer cancels to numerical precision. A sampled sinusoid agrees with the independent stationary Fourier response. Other tests cover finite-support interpolation, low-frequency scaling, polynomial state interpolation, analytic moving-source light cone, checksum and unit conversion.
+
+Both pilots use 16,384 points at 2 Hz (8,192 s), with 16,260 jointly valid samples after transient masking, TCB epoch 2038-01-01. The six initial geometric light times range from 8.281711 to 8.324716 s, with directed asymmetries up to 1.576 ms. The arm rate magnitudes are of order 10^-8 s/s. Laser ASD is 30 Hz/sqrt(Hz) divided by a 1064 nm carrier frequency; the laser simulation is restricted to 1-40 mHz. The nominal secondary noise simulation is band-limited to 1-80 mHz.
+
+| Laser-only measurement RMS (fractional frequency) | X | Y | Z |
+| --- | ---: | ---: | ---: |
+| TDI-1 | 2.3610e-21 | 1.9974e-21 | 2.6642e-22 |
+| TDI-2, unweighted (negative control) | 1.1736e-21 | 1.0207e-21 | 5.1994e-22 |
+| TDI-2, frequency weighted | 6.2791e-27 | 1.3671e-26 | 1.7005e-26 |
+| Direct path commutator oracle | 3.6047e-27 | 1.2651e-26 | 1.6231e-26 |
+| Sampled TDI-2 minus oracle | 5.1345e-27 | 5.0852e-27 | 5.0705e-27 |
+
+The direct oracle telescopes the two eight-link paths and evaluates their difference with expm1. The residual is close to the numerical precision floor, especially for X. Do not interpret the ratios as a demonstrated mission-level laser suppression or precision of the ephemeris light times. The maximum table-versus-direct delay discrepancy was 3.91e-14 s (rate discrepancy 2.86e-15), within one geometric light-time model.
+
+## Secondary noise and non-diagonal AET covariance
+
+The reduced secondary measurement model of Hartwig et al., [arXiv:2303.15929](https://arxiv.org/abs/2303.15929), Eqs. 2.18-2.22, uses six independent optical metrology drivers and six independent test-mass drivers; opposite links share their test-mass drivers. The unequal illustrative amplitudes are taken from Eq. 3.1 with the receiver-first labels reversed into the repository convention. The delayed test-mass phase derivative is propagated using the same weighted retardation. This is a controlled extension of the reduced stationary link model, not a split-interferometry measurement model.
+
+The pilot compares the sampled static result to direct Fourier multiplication using the same underlying stochastic realization, then propagates the same drivers with time-dependent delays. It also checks linear closure after combining laser and secondary noise. For the realized secondary and laser noise:
+
+| Observable RMS | A | E | T |
+| --- | ---: | ---: | ---: |
+| Secondary noise | 1.5928e-20 | 1.5760e-20 | 2.5137e-20 |
+| Laser residual | 1.0465e-26 | 1.4894e-26 | 1.3569e-26 |
+
+The static time-domain/Fourier relative RMS disagreement was below 1.5e-13 in XYZ. Moving-versus-midpoint-frozen relative RMS differences were approximately 1.52e-5, 1.50e-5 and 3.25e-5. Combined-minus-separate relative RMS closure was below 1.6e-9, accounting for finite precision when adding the much larger laser noise to secondary drivers. The AET empirical periodogram obeys discrete mean-square closure. At four orbital epochs, the frozen theoretical covariance is complex and generally non-diagonal; at 10 mHz the magnitude of AE coherency is about 0.12 and ET about 0.23 for the stated unequal levels. These are frozen-time CSDs, not an assertion of stationarity for a moving detector. The single-record periodogram is not the theoretical PSD.
+
+The six-link time record consumes 786,432 bytes. Local pilot runtime was approximately 8 s for laser and 12 s for secondary (single BLAS thread); observed peak process RSS below 51 MiB. No large generated datasets or external OEM files are included.
+
+## Remaining qualification
+
+- Independent higher-cadence ESA or LISA Orbits comparison; relativistic barycentric delays and clock/pseudorange conventions.
+- Independent LISA Instrument/PyTDI comparison using matching input measurement/calibration conventions.
+- Full optical-bench and test-mass measurement equations, ranging errors, orbital interpolation convergence and filtering effects.
+- Time-dependent finite-arm GW response, signal-only and mixed observations, then directional and stochastic-background qualification.
+- Multi-segment cyclostationary covariance and source separation; no scientific ML training before these data contracts are qualified.
