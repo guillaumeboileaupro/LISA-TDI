@@ -15,7 +15,7 @@ The latter is for fractional-frequency perturbations relative to a common carrie
 
 ## Orbital input
 
-The three OEM files are from the official [ESA LISA science orbit repository](https://github.com/esa/lisa-orbit-files/tree/main/crema_2p0/tcb_time_scale/mida-20deg), CReMA 2.0, MIDA -20 deg. They contain heliocentric SUN/EME2000 positions and velocities in km and km/s with TCB coordinate-time tags. Select the ordinary 3-day oversampled files (not the no-oversampling or hourly/minute files). The pilot pins exact SHA-256 digests and Git blob IDs:
+The three OEM files are from the official [ESA LISA science orbit repository](https://github.com/esa/lisa-orbit-files/tree/main/crema_2p0/tcb_time_scale/mida-20deg), CReMA 2.0, MIDA -20 deg, reference repository commit `bf87d559f67c5ac65a32418471a9a9d41012a166`. They contain heliocentric SUN/EME2000 positions and velocities in km and km/s with TCB coordinate-time tags. Select the ordinary 3-day oversampled files (not the no-oversampling or hourly/minute files). The pilot pins exact SHA-256 digests and Git blob IDs:
 
 | Spacecraft | SHA-256 | Git blob |
 | --- | --- | --- |
@@ -36,7 +36,7 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python scripts/moving_arm_laser_pilot.p
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python scripts/moving_arm_secondary_pilot.py /path/to/esa/oem
 ```
 
-The source files and generated time series are not committed. These scripts generate a single finite periodic Gaussian realization in an explicit band, evaluate the link noise at its actual retarded time, and then apply sampled nonperiodic TDI. Separate independent random seeds are used for laser and secondary drivers.
+The source files and generated time series are not committed. The optional GitHub Actions workflow 'ESA moving-arm reference (manual)' retrieves these three small pinned files only on explicit dispatch; regular CI uses local unit fixtures. These scripts generate a single finite periodic Gaussian realization in an explicit band, evaluate the link noise at its actual retarded time, and then apply sampled nonperiodic TDI. Separate independent random seeds are used for laser and secondary drivers.
 
 ## Local verification, 2026-12-29
 
