@@ -58,3 +58,12 @@ channel order are preserved by the corresponding matrix operations.
 ### Moving-arm first- and second-generation Michelson
 
 `lisa_tdi.michelson.michelson_xyz` evaluates noncommuting directed-link delays with explicit phase or Doppler-weighted fractional-frequency conventions and per-channel validity masks. `lisa_tdi.ephemeris` reads checksum-pinned ESA OEM states and solves retarded geometric light times; the heliocentric model is not a full relativistic ranging solution. The two bounded pilots compare laser suppression, a direct-path oracle, unequal TM/OMS noise and exact static Fourier propagation. See [moving-arm qualification and reproduction](docs/MOVING_ARM_VALIDATION.md).
+
+## Directional plane-wave pilot
+
+`lisa_tdi.plane_wave` implements a finite-arm leading-order fractional
+frequency response for harmonic strain in a declared Cartesian
+polarization frame, with retarded endpoint geometry and TDI-1/TDI-2.
+See [plane-wave qualification](docs/PLANE_WAVE_VALIDATION.md) for
+the CReMA 2.0 signal/noise experiment, exact command and limitations.
+This is not yet a full moving-constellation SGWB response.

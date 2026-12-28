@@ -38,3 +38,13 @@ Python; optional Rust and C++ numerical kernels. CPU execution is the reference 
 - Version constraints and schema compatibility tests before adding runtime dependencies.
 - Native bindings are optional until their platform builds and numerical checks pass.
 - No circular dependency between implementation packages.
+
+## Finite-arm response path
+
+`plane_wave` consumes the retarded endpoint geometry from `ephemeris`
+and the path ordering and fractional-frequency chain weights from
+`michelson`. It returns analytic harmonics in the two-polarization
+basis, not time-independent PSD transfer matrices. It does not own
+sky populations, noise driver generation or inference. Large frequency
+and sky arrays must be processed in bounded chunks once the angular
+response integration is implemented.
