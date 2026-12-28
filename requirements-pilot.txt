@@ -1,0 +1,3 @@
+numpy==2.3.5
+gw-core[spectral] @ git+https://github.com/guillaumeboileaupro/GW-Core.git@53b1cf4cc122a65260e2146c0a69565fdf4dbd81
+lisa-noise[spectral] @ git+https://github.com/guillaumeboileaupro/LISA-Noise.git@b3986bcfb04a6d7e6147c3f89fcf1b0437ca9e14
