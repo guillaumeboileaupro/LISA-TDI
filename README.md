@@ -54,3 +54,7 @@ channel order are preserved by the corresponding matrix operations.
 ### Static optical-link covariance propagation
 
 `lisa_tdi.optical_links` propagates a six-link normalized optical path-length CSD into XYZ with a frequency-dependent static equal-arm Michelson transfer. The output is compatible with `xyz_to_aet`. This is not a moving-arm delay solver, laser-noise qualification or proof-mass acceleration topology.
+
+### Moving-arm first- and second-generation Michelson
+
+`lisa_tdi.michelson.michelson_xyz` evaluates noncommuting directed-link delays with explicit phase or Doppler-weighted fractional-frequency conventions and per-channel validity masks. `lisa_tdi.ephemeris` reads checksum-pinned ESA OEM states and solves retarded geometric light times; the heliocentric model is not a full relativistic ranging solution. The two bounded pilots compare laser suppression, a direct-path oracle, unequal TM/OMS noise and exact static Fourier propagation. See [moving-arm qualification and reproduction](docs/MOVING_ARM_VALIDATION.md).

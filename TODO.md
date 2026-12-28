@@ -11,8 +11,8 @@
 
 Complete these checkpoints within their parent tasks; keep the parent open until its acceptance checks are satisfied.
 
-- [ ] **TDI-01.1 - Specify directed links and time-dependent delays**: Define link signs, evaluation time, interpolation and composition order; test constant delays and changing arm lengths independently.
-- [ ] **TDI-02.1 - Implement generation-specific TDI combinations**: Document the link sequences and basis conventions; compare independent calculations under static-arm and time-dependent cases, including laser noise residuals.
+- [x] **TDI-01.1 - Specify directed links and time-dependent delays**: Define link signs, evaluation time, interpolation and composition order; test constant delays and changing arm lengths independently.
+- [x] **TDI-02.1 - Implement generation-specific TDI combinations**: Document the link sequences and basis conventions; compare independent calculations under static-arm and time-dependent cases, including laser noise residuals.
 - [ ] **TDI-03.1 - Develop directional response maps**: Define sky frame, polarization, time/frequency grids and HEALPix ordering. Test isotropic and simple multipole inputs and resolution convergence.
 - [ ] **TDI-04.1 - Build SGWB injection and channel diagnostics**: Use independent synthetic signal/noise fixtures. Check time-series sampling, PSD/CSD normalization and signal-only/noise-only/combined consistency.
 - [x] **TDI-05.1 - Validate complex channel-basis covariance**: Compare channel transformations to explicit matrix multiplication and check low-frequency cancellation, cross-channel phase and non-diagonal noise.
@@ -41,3 +41,11 @@ Complete these checkpoints within their parent tasks; keep the parent open until
 `scripts/secondary_noise_pilot.py` draws 32 independent 16,384-sample records (5 s cadence, 0.1-80 mHz model band, 2.5 Gm static equal arms), propagates six link noises through the generation-2 transfer, and computes measured A/E/T periodograms. Per-record AET sample data are 393,216 bytes, not retained. The mean ensemble periodogram/model ratios were 1.003218, 1.005346 and 0.999708. Discrete mean-square closure was checked for every record. These results validate internal normalization for this finite periodic stationary model, not the moving constellation, laser cancellation or astrophysical observations.
 
 Run from the repository root with `python -m pip install -r requirements-pilot.txt -e ".[spectral]"` and `python scripts/secondary_noise_pilot.py`.
+
+### Moving-arm Michelson implementation and qualification
+
+- [x] Directed, noncommutative retarded operators and generation-specific X1/Y1/Z1 and X2/Y2/Z2 for phase and Doppler-weighted fractional frequency; explicit valid samples and once-per-term interpolation. Static nonreciprocal Fourier transfer with a stable low-frequency limit.
+- [x] Check against independent affine-map and static-frequency references, including first-order vs second-order flexing scaling, negative Doppler control and valid-support tests (29 repository tests).
+- [x] Two 16,384-sample pilots using checksum-pinned ESA CReMA 2.0 state vectors, unequal and nonreciprocal retarded geometric light times, laser-only and reduced independent TM/OMS drivers. Numerical results, scope and reproducibility in [MOVING_ARM_VALIDATION.md](docs/MOVING_ARM_VALIDATION.md).
+- [ ] Qualify relativistic SSB light times, dense orbit interpolation and external LISA Instrument/PyTDI comparison, full optical-bench and clock measurements; keep parent tasks open.
+- [ ] Implement and independently test moving finite-arm tensor response and signal plus noise observations before directional and stochastic-background inference.
