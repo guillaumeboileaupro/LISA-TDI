@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 use lisa_tdi_kernels::{isotropic_xyz,PathTerm,SkyNode};
-use pyo3::exceptions::PyValueError;
+use pyo3::exceptions::{PyValueError,PyMemoryError};
+use pyo3::types::PyBytes;
 use pyo3::prelude::*;
 mod broadband;
 
@@ -25,6 +26,7 @@ fn isotropic_covariance(py: Python<'_>, frequencies: Vec<f64>, terms: Vec<Term>,
 fn lisa_tdi_native(module: &Bound<'_,PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(isotropic_covariance,module)?)?;
     module.add_function(wrap_pyfunction!(sampled_michelson,module)?)?;
+    module.add_function(wrap_pyfunction!(sampled_michelson_tap_plan,module)?)?;
     module.add_class::<broadband::NativeConstellation>()?;
     module.add_class::<broadband::NativeSampledStrain>()?;
     module.add_class::<broadband::NativeFrozenSkyTransfer>()?;
@@ -45,4 +47,30 @@ fn sampled_michelson(py: Python<'_>, samples: Vec<[f64;6]>, times: Vec<f64>,
         michelson_xyz(&samples,&table,SampleGrid{start_s,cadence_s,generation,observable,degree,workers})
     }).map_err(|e|PyValueError::new_err(format!("native retarded TDI: {e:?}")))?;
     Ok(rows.into_iter().map(|r|(r.xyz,r.valid)).unzip())
+}
+
+#[pyfunction]
+fn sampled_michelson_tap_plan<'py>(py:Python<'py>,times:Vec<f64>,
+    delays:Vec<[f64;6]>,rates:Vec<[f64;6]>,start_s:f64,cadence_s:f64,count:usize,
+    generation:usize,fractional_frequency:bool,aet:bool,degree:usize,max_working_bytes:usize,
+    max_tap_terms:usize)->PyResult<(usize,usize,Bound<'py,PyBytes>)>{
+    use lisa_tdi_kernels::retarded::{DelayTable,SampleGrid,Observable,sampled_michelson_taps};
+    use lisa_tdi_kernels::Error;
+    // Charge both the native output and the simultaneous immutable packed copy.
+    let plan=py.allow_threads(move ||{
+        let table=DelayTable::new(&times,&delays,&rates)?;
+        let observable=if fractional_frequency{Observable::FractionalFrequency}else{Observable::Phase};
+        let mut plan=sampled_michelson_taps(&table,SampleGrid{start_s,cadence_s,generation,observable,
+            degree,workers:1},count,max_working_bytes/2,max_tap_terms)?;
+        if aet{plan.to_aet()?;}
+        Ok::<_,Error>(plan)
+    }).map_err(|e|match e{
+        Error::Allocation=>PyMemoryError::new_err("native TDI tap plan exceeds allocation budget"),
+        _=>PyValueError::new_err(format!("native TDI tap plan: {e:?}")),
+    })?;
+    let raw=PyBytes::new_with(py,plan.values.len()*8,|buf|{
+        for (dst,v) in buf.chunks_exact_mut(8).zip(plan.values){dst.copy_from_slice(&v.to_le_bytes());}
+        Ok(())
+    })?;
+    Ok((plan.prehistory,plan.lookahead,raw))
 }

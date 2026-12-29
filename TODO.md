@@ -105,3 +105,5 @@ Evidence: [normal CI 52485596910](https://github.com/guillaumeboileaupro/LISA-TD
 
 - [ ] **TDI-04.1c.3**: Qualify more orbital epochs, quadrature and latent-duration/cadence convergence, motion-induced band changes, longer independent segments and measured bounded memory. Extract the finite-window expectation oracle into the shared GW-Core signal-processing contract. No overlapping-window independent likelihood assumption.
 - [ ] **TDI-04.1e**: Compose calibrated independent SGWB-only, secondary-noise-only and mixed observations with the same observation axis and per-component manifests. Quantify finite-record cross terms and time-local covariance limits before adding DWD/EMRI foreground realizations.
+
+- [ ] **TDI-04.1f**: Qualify the Rust finite sampled Michelson link-to-XYZ/AET operator with explicit centered-stencil prehistory and lookahead, and exact finite Fourier covariance/NLL through GW-Core. Require both native kernels, independent affine path and polynomial interpolation oracle, static transfer convergence and all cross-segment entries. Extend to CReMA multi-epoch calibrated stochastic drivers; establish scaling before closing the parent task.
