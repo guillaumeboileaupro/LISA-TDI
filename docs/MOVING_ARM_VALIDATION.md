@@ -115,5 +115,30 @@ The acceptance thresholds are 2e-14 relative on driver PSDs,
 1e-11 relative time-series RMS per AET channel, and 3e-11 for empirical
 CSD L2 errors normalized by the geometric mean of the auto-spectrum
 norms. Explicit `--noise-backend python` retains the independent
-reference. Evidence from the pinned ESA workflow is required before
-closing the integration checkpoint.
+reference. The pinned ESA integration evidence below closes this bounded checkpoint.
+
+### Integration evidence
+
+Both [normal CI 52479094650](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52479094650)
+and [ESA reference 52479094671](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52479094671)
+passed on PR head `5f4778f00b6f37c2449b677b67fc40bbfb33679f`; merged
+as `2989669fdd8a53baa9680cf56eee36d5e1312ac9`. All previous laser,
+directional, broadband, angular and independent DDPC/PyTDI checks also passed.
+
+| Native-vs-Python comparison | Observed maximum error |
+| --- | ---: |
+| Static link CSD, scaled | 1.07865e-15 |
+| Moving pilot driver PSD, relative | 1.00515e-15 |
+| Four-epoch frozen link CSD, scaled | 6.16500e-16 |
+| Same-seed moving A time-series RMS, relative | 5.00396e-16 |
+| Same-seed moving E time-series RMS, relative | 4.91778e-16 |
+| Same-seed moving T time-series RMS, relative | 3.36134e-16 |
+| Empirical moving AET CSD, max auto-scaled L2 | 3.01681e-16 |
+
+Static mean 32-realization periodogram/model ratios: A 1.00321825,
+E 1.00534626, T 0.99970802; mean-square Parseval closure passed.
+Moving frozen time-domain vs exact Fourier maximum relative RMS
+1.398e-13, linear combination closure 1.503e-9, and motion vs frozen
+relative RMS values 1.521e-5, 1.503e-5, 3.247e-5 for XYZ. These validate
+only the reduced secondary noise and the existing geometric model.
+No new physical moving-arm stationary-PSD claim is made.
