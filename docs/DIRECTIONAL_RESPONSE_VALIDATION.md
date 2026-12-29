@@ -145,3 +145,17 @@ channel. Joint broadband and covariance pilot runtime 6.78 s, peak
 RSS 40,028 KiB. No HEALPix map, anisotropic foreground, stochastic
 injection, higher-order velocity response or global nonstationary
 covariance is certified here.
+
+## Rust CPU-parallel angular covariance qualification
+
+The [manual ESA workflow, run 52419218952](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52419218952), on commit `fe629dd3fb1e6e86448e22afba732ebcb7eeaadb`, passed all laser, secondary-noise, directional, broadband, angular and external reference steps on 2026-12-29. The native angular comparison uses the same four CReMA epochs, 16 frequency bins and 24x48 nodes as the Python reference. Python still prepares the retarded geometry; Rust evaluates the independent frequency-parallel angular sum and PyO3 exposes the result. The pilot asserts exact equality of the AET output with one and four workers, and a maximum relative matrix Frobenius difference below 2e-10 against Python.
+
+| Metric | Observed |
+| --- | ---: |
+| Maximum relative AET matrix Frobenius error (Rust vs Python) | 1.06734e-12 |
+| Native angular call, 1 worker | 0.16987 s |
+| Native angular call, 4 workers | 0.11821 s |
+| Whole directional pilot runtime (all Python and native calls) | 4.03664 s |
+| Whole pilot peak RSS | 69,596 KiB |
+
+The native call durations include Python geometry preparation, binding and AET basis conversion. The whole-pilot RSS is not Rust-only. These are single-run bounded observations, not a statistically controlled speedup or memory-scaling benchmark. Retarded geometry, sampled broadband, GPU and distributed kernels remain unqualified as native implementations. Reproduce with the manual workflow or install the pinned native package and run `OPENBLAS_NUM_THREADS=1 python scripts/directional_response_pilot.py /path/to/esa-orbits --native`.
