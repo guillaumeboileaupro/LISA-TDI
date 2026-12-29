@@ -38,7 +38,7 @@ def levels():
                                           lookup[x[::-1]][1]*1e-12) for x in LINKS)
 
 
-def run(directory: Path, *, return_arrays=False):
+def run(directory: Path, *, return_arrays=False, noise_backend='rust', noise_workers=1):
     started = time.perf_counter()
     model = GeometricDelays(tuple(read_esa_oem(
         directory/f"trajectory_out_mida-20deg_cw_sg-2nmss_may_launch_lisa{j+1}.oem",
@@ -48,7 +48,16 @@ def run(directory: Path, *, return_arrays=False):
     axis = FrequencyAxis(tuple(f))
     mask_f = (f>=BAND[0])&(f<=BAND[1])
     physical = DirectedSecondaryNoise(levels())
-    tm,oms = physical.driver_psds(axis,low_cut_hz=BAND[0],high_cut_hz=BAND[1])
+    noise_args = dict(low_cut_hz=BAND[0], high_cut_hz=BAND[1])
+    tm,oms = physical.driver_psds(axis,backend=noise_backend,workers=noise_workers,**noise_args)
+    driver_error = None
+    if noise_backend == "rust":
+        ref_tm,ref_oms = physical.driver_psds(axis,backend="python",**noise_args)
+        errors = []
+        for native,ref in ((tm,ref_tm),(oms,ref_oms)):
+            np.testing.assert_allclose(native,ref,rtol=2e-14,atol=0)
+            errors.append(float(np.max(abs(native[mask_f]-ref[mask_f])/ref[mask_f])))
+        driver_error = max(errors)
     rng = np.random.default_rng(20261230)
     psd = np.column_stack((tm[mask_f],oms[mask_f]))
     coeff = np.sqrt(FS*N*psd/4)*(rng.normal(size=psd.shape)+1j*rng.normal(size=psd.shape))
@@ -102,9 +111,17 @@ def run(directory: Path, *, return_arrays=False):
     probe_f = np.array([.003,.01,.03])
     probe_axis = FrequencyAxis(tuple(probe_f))
     cohs = []
+    frozen_csd_errors = []
     for day in (0,91,182,273):
         tau_day = np.array([model.at(link,np.array([day*86400.]))[0][0] for link in LINKS])
-        c = physical.static_link_spectrum(probe_axis,tau_day,low_cut_hz=.001,high_cut_hz=.08)
+        c = physical.static_link_spectrum(probe_axis,tau_day,backend=noise_backend,
+                                          workers=noise_workers,**noise_args)
+        if noise_backend == "rust":
+            ref = physical.static_link_spectrum(probe_axis,tau_day,backend="python",**noise_args)
+            scale = np.max(abs(ref.values),axis=(1,2))
+            error = np.max(abs(c.values-ref.values),axis=(1,2))/scale
+            assert np.max(error) <= 3e-14
+            frozen_csd_errors.append(float(np.max(error)))
         a = rotation@static_michelson_transfer(probe_f,tau_day,generation=2)
         c_aet = a@c.values@a.conj().swapaxes(1,2)
         p_aet = np.diagonal(c_aet,axis1=1,axis2=2).real
@@ -113,6 +130,9 @@ def run(directory: Path, *, return_arrays=False):
     record = {
         "source": "ESA CReMA 2.0 MIDA -20 deg, retarded heliocentric geometric delays",
         "source_sha256": list(HASHES),"epoch_tcb":EPOCH,"samples":N,"sample_rate_hz":FS,
+        "noise_backend": noise_backend, "noise_workers": noise_workers,
+        "driver_psd_max_relative_error_vs_python": driver_error,
+        "frozen_csd_max_scaled_error_vs_python": max(frozen_csd_errors,default=None),
         "valid_samples":int(valid.sum()),"observable":"fractional_frequency","secondary_band_hz":list(BAND),
         "driver_levels_sender_receiver": {link: [level.acceleration_asd,level.displacement_asd]
                                            for link,level in zip(LINKS,physical.levels)},
@@ -133,7 +153,40 @@ def run(directory: Path, *, return_arrays=False):
     return (record,t[valid],aet,laser_aet,p) if return_arrays else record
 
 
+def compare_noise_backends(directory, workers=4):
+    """Same primitive Gaussian draws and geometry; only the noise kernel changes."""
+    native,t,aet,laser,p = run(directory,return_arrays=True,noise_backend="rust",noise_workers=workers)
+    ref,t_ref,aet_ref,laser_ref,p_ref = run(directory,return_arrays=True,noise_backend="python")
+    np.testing.assert_array_equal(t,t_ref)
+    np.testing.assert_array_equal(laser,laser_ref)
+    time_errors = [rms(aet[:,i]-aet_ref[:,i])/rms(aet_ref[:,i]) for i in range(3)]
+    # Normalize each cross-spectrum by the geometric mean of the corresponding
+    # auto spectral norms; a small or vanishing cross term is not a denominator.
+    c, c_ref = p.spectrum.values, p_ref.spectrum.values
+    csd_errors = []
+    for i in range(3):
+        for j in range(i,3):
+            scale = np.sqrt(np.linalg.norm(c_ref[:,i,i])*np.linalg.norm(c_ref[:,j,j]))
+            csd_errors.append(float(np.linalg.norm(c[:,i,j]-c_ref[:,i,j])/scale))
+    assert max(time_errors) < 1e-11
+    assert max(csd_errors) < 3e-11
+    native["same_seed_reference_AET_relative_rms"] = time_errors
+    native["same_seed_reference_CSD_max_scaled_l2"] = max(csd_errors)
+    native["python_reference_runtime_s"] = ref["runtime_s"]
+    return native
+
+
 if __name__=="__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("orbit_directory",type=Path)
-    print(json.dumps(run(parser.parse_args().orbit_directory),indent=2))
+    parser.add_argument("--noise-backend",choices=("rust","python"),default="rust")
+    parser.add_argument("--noise-workers",type=int,default=1)
+    parser.add_argument("--compare-noise-reference",action="store_true")
+    args = parser.parse_args()
+    if args.compare_noise_reference:
+        if args.noise_backend != "rust":
+            parser.error("comparison requires the Rust backend")
+        result = compare_noise_backends(args.orbit_directory,args.noise_workers)
+    else:
+        result = run(args.orbit_directory,noise_backend=args.noise_backend,noise_workers=args.noise_workers)
+    print(json.dumps(result,indent=2))

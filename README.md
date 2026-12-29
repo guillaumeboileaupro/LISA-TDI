@@ -82,3 +82,18 @@ Build the independent native crate with `cargo test --manifest-path native/rust/
 ### Rust sampled Michelson
 
 The same `native/python` extension exposes `lisa_tdi.native_retarded.michelson_xyz_native`, accepting `TabulatedDelays`, six sender-receiver link records, explicit measurement convention, generation, interpolation degree and worker count. This is a separate native path, not a fallback. See [moving-arm qualification](docs/MOVING_ARM_VALIDATION.md).
+
+### Native secondary-noise pilot dependency
+
+For the diagnostic observation pilots, install the pinned noise and spectral
+packages together:
+
+```bash
+python -m pip install -r requirements-pilot.txt -e ".[spectral]"
+python scripts/secondary_noise_pilot.py --noise-workers 4
+python scripts/moving_arm_secondary_pilot.py /path/to/esa/oem --noise-workers 4 --compare-noise-reference
+```
+
+The requirements pin LISA-Noise and its Rust/PyO3 extension to the same
+revision. The independent Python noise reference is explicit; missing Rust
+is not a fallback. See [moving-arm validation](docs/MOVING_ARM_VALIDATION.md).

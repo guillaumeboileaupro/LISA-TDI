@@ -1,4 +1,5 @@
 numpy==2.3.5
 gw-core[spectral] @ git+https://github.com/guillaumeboileaupro/GW-Core.git@53b1cf4cc122a65260e2146c0a69565fdf4dbd81
-lisa-noise[spectral] @ git+https://github.com/guillaumeboileaupro/LISA-Noise.git@e9fe713345c54a13b3093f0184562fa2849a192a
+lisa-noise[spectral] @ git+https://github.com/guillaumeboileaupro/LISA-Noise.git@99b5376fe53b657342caad0f7d3f0cd4cff3e9b2
+lisa-noise-native @ git+https://github.com/guillaumeboileaupro/LISA-Noise.git@99b5376fe53b657342caad0f7d3f0cd4cff3e9b2#subdirectory=native/python
 gw-constants @ git+https://github.com/guillaumeboileaupro/GW-Constants.git@9fe32be3d39e883388903c8738179a75d7972c1c
