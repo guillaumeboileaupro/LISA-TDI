@@ -2,6 +2,7 @@
 use lisa_tdi_kernels::{isotropic_xyz,PathTerm,SkyNode};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
+mod broadband;
 
 type Term = (usize,f64,f64,f64,[f64;3],[f64;3]);
 type Node = ([f64;3],[f64;3],[f64;3],f64);
@@ -24,6 +25,8 @@ fn isotropic_covariance(py: Python<'_>, frequencies: Vec<f64>, terms: Vec<Term>,
 fn lisa_tdi_native(module: &Bound<'_,PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(isotropic_covariance,module)?)?;
     module.add_function(wrap_pyfunction!(sampled_michelson,module)?)?;
+    module.add_class::<broadband::NativeConstellation>()?;
+    module.add_class::<broadband::NativeSampledStrain>()?;
     Ok(())
 }
 

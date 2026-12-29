@@ -55,7 +55,7 @@ impl<'a> DelayTable<'a> {
     }
 }
 
-fn paths(generation:usize)->Result<[[[usize;8];2];3],Error>{
+pub(crate) fn paths(generation:usize)->Result<[[[usize;8];2];3],Error>{
     if generation!=1 && generation!=2{return Err(Error::InvalidInput);}
     let mut out=[[[0;8];2];3];
     for center in 1..=3 {

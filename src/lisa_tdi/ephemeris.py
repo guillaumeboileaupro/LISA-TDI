@@ -66,7 +66,7 @@ class HermiteOrbit:
         return self._anchor[i]+p,v/self._scale[i][...,None]
 
 
-def read_esa_oem(path: Path, *, epoch_tcb: str, expected_sha256: str) -> HermiteOrbit:
+def read_esa_oem_states(path: Path, *, epoch_tcb: str, expected_sha256: str):
     """Read a checksum-pinned ESA OEM (km, km/s) in local TCB seconds.
 
     The third triplet (acceleration) is present in the CReMA files but is
@@ -108,7 +108,13 @@ def read_esa_oem(path: Path, *, epoch_tcb: str, expected_sha256: str) -> Hermite
     a = np.asarray(states,dtype=float)
     if a.ndim!=2 or a.shape[1]!=9 or not np.isfinite(a).all():
         raise ValueError("invalid state-vector data")
-    return HermiteOrbit(np.array(t),1000*a[:,:3],1000*a[:,3:6])
+    return np.array(t),1000*a[:,:3],1000*a[:,3:6]
+
+
+def read_esa_oem(path: Path, *, epoch_tcb: str, expected_sha256: str) -> HermiteOrbit:
+    """Checksum-pinned OEM states, interpolated by the Python reference."""
+    return HermiteOrbit(*read_esa_oem_states(path,epoch_tcb=epoch_tcb,
+                                            expected_sha256=expected_sha256))
 
 
 @dataclass(frozen=True)
