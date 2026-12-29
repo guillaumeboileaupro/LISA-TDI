@@ -37,3 +37,51 @@ The downstream covariance uses a separate work and memory budget. Large
 observations require block/sparse or matrix-free scaling studies. Physical
 ESA CReMA multi-epoch covariance, test-mass/laser/clock topology, and
 calibrated stochastic sky models are not qualified by this fixture.
+
+## Primitive secondary noise on moving geometry
+
+The reduced secondary measurement is the existing LISA-Noise model,
+in sender-receiver order:
+
+    eta_i(t) = OMS_i(t) + TM_i(t) + (1 - dot_tau_i(t)) TM_reverse(i)(t - tau_i(t)).
+
+The compiler accepts twelve latent fractional-frequency processes
+(OMS_12, OMS_21, OMS_13, OMS_31, OMS_23, OMS_32, followed by the same
+six TM labels). A reverse term uses the same primitive driver as the direct
+term in the opposite link. The complete retarded prefix is differentiated
+before its single final interpolation. No stationary assumption is made
+about the already propagated links. This is not a full laser, optical-bench,
+clock, test-mass topology, or complete mission instrument model.
+
+The automated primitive test uses affine, independently composed paths,
+direct product Lagrange weights, independent AR(1) drivers and static
+complex transfer (W[I, I + D R]) (where the bracket denotes the two
+input blocks and R exchanges opposite links). It qualifies both generations,
+both bases, absolute transfer errors and every entry of the finite
+covariance. Equal-arm integer-grid tests verify that opposite links share
+the same driver at the additional sample lag.
+
+The ESA pilot uses checksum-pinned CReMA 2.0 OEM files, native geometry,
+pinned native LISA-Noise driver spectra and native TDI/covariance. The
+unequal illustrative Hartwig-model levels are not measured noise. For each
+of four orbital phases, 16 samples at 0.16 Hz, Hann windows of 8 samples
+with 4-sample overlap and real coordinates for bins 1 and 3 exercise a
+36-dimensional observation. Compare the native composed delays to the
+independent geometric model and its derivatives, not a frozen orbit.
+The PSD integral is one-sided, with 4096 midpoint nodes over 0.001..0.08 Hz;
+compare against 2048 nodes. This explicitly chosen finite band is a
+qualification fixture, not a global instrument spectrum.
+
+A separate continuous-frequency oracle computes the same physical
+finite-window covariance including leakage, without sampled interpolation.
+Report degree 15/31 errors on both the full model band and f <= 0.016 Hz,
+including per-channel absolute/scaled complex transfer errors. The full-band
+difference near Nyquist is a discretization error, not a native covariance
+solver error; it is **not** accepted as a continuous-frequency accuracy
+qualification. The low-band comparison projects identical quadrature modes
+without numerical jitter in a nearly singular oversampled latent covariance.
+It does not imply that the full-band finite likelihood is physically accurate.
+The smaller independent dense matrix remains a qualification oracle and is
+not the production scaling strategy. Longer observations, channel null
+precision beyond the measured band, full noise topology, exact spectral-mode
+projection or an explicitly qualified resampling strategy remain open.

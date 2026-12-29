@@ -175,7 +175,8 @@ pub fn michelson_xyz(x:&[[f64;6]], delays:&DelayTable<'_>, grid:SampleGrid)
 pub struct TapPlan {
     pub prehistory:usize,
     pub lookahead:usize,
-    pub values:Vec<f64>, // (reception sample, encoded tap, XYZ, link)
+    pub values:Vec<f64>, // (reception sample, encoded tap, XYZ, latent)
+    latent_channels:usize,
 }
 
 impl TapPlan {
@@ -183,12 +184,13 @@ impl TapPlan {
     /// the full directed link and tap order.
     pub fn to_aet(&mut self)->Result<(),Error>{
         let (s6,s2,s3)=(6f64.sqrt(),2f64.sqrt(),3f64.sqrt());
-        for rows in self.values.chunks_exact_mut(18){
-            for a in 0..6{
-                let (x,y,z)=(rows[a],rows[6+a],rows[12+a]);
+        let c=self.latent_channels;
+        for rows in self.values.chunks_exact_mut(3*c){
+            for a in 0..c{
+                let (x,y,z)=(rows[a],rows[c+a],rows[2*c+a]);
                 rows[a]=(2.*x-y-z)/s6;
-                rows[6+a]=(z-y)/s2;
-                rows[12+a]=(x+y+z)/s3;
+                rows[c+a]=(z-y)/s2;
+                rows[2*c+a]=(x+y+z)/s3;
             }
         }
         if self.values.iter().any(|v|!v.is_finite()){return Err(Error::NonFinite);}
@@ -222,7 +224,19 @@ fn stencil(q:f64,degree:usize,w:&[f64;32],mut emit:impl FnMut(i64,f64)->Result<(
     Ok(())
 }
 
-fn visit_taps(delays:&DelayTable<'_>,grid:SampleGrid,count:usize,
+#[derive(Clone,Copy,PartialEq,Eq)]
+enum TapInputs { Links, Secondary }
+
+impl TapInputs {
+    fn channels(self)->usize { if self==Self::Secondary {12} else {6} }
+    fn terms_per_measurement(self)->usize { if self==Self::Secondary {3} else {1} }
+}
+
+// Sender-receiver order is fixed by LINKS; opposite links share a test mass
+// driver according to the reduced Hartwig et al. measurement convention.
+const REVERSE: [usize;6] = [1,0,3,2,5,4];
+
+fn visit_taps(delays:&DelayTable<'_>,grid:SampleGrid,count:usize,inputs:TapInputs,
               mut emit:impl FnMut(usize,usize,usize,i64,f64)->Result<(),Error>)
     ->Result<(),Error>{
     let w=weights(grid.degree)?;
@@ -236,12 +250,25 @@ fn visit_taps(delays:&DelayTable<'_>,grid:SampleGrid,count:usize,
                 let (mut offset,mut jac)=(0.,1.);
                 for (p,&link) in beam.iter().take(len).enumerate(){
                     let amplitude=if grid.observable==Observable::FractionalFrequency{sign*jac}else{sign};
-                    stencil(-offset/grid.cadence_s,grid.degree,&w,|lag,v|
-                        emit(i,channel,link,lag,amplitude*v))?;
-                    if p+1<len{
+                    // Six calibrated links, or twelve primitive drivers in
+                    // OMS_12..OMS_32, TM_12..TM_32 order. eta_i = OMS_i +
+                    // TM_i + D_i TM_reverse(i). Use one final interpolation
+                    // on each fully composed path, never cascade stencils.
+                    stencil(-offset/grid.cadence_s,grid.degree,&w,|lag,v|{
+                        emit(i,channel,link,lag,amplitude*v)?;
+                        if inputs==TapInputs::Secondary{
+                            emit(i,channel,6+link,lag,amplitude*v)?;
+                        }
+                        Ok(())
+                    })?;
+                    if p+1<len || inputs==TapInputs::Secondary{
                         let (tau,rate)=delays.at(link,t-offset)?;
                         offset+=tau;jac*=1.-rate;
                         if !offset.is_finite() || !jac.is_finite(){return Err(Error::NonFinite);}
+                        if inputs==TapInputs::Secondary{
+                            stencil(-offset/grid.cadence_s,grid.degree,&w,|lag,v|
+                                emit(i,channel,6+REVERSE[link],lag,sign*jac*v))?;
+                        }
                     }
                 }
             }
@@ -258,6 +285,21 @@ fn visit_taps(delays:&DelayTable<'_>,grid:SampleGrid,count:usize,
 pub fn sampled_michelson_taps(delays:&DelayTable<'_>,grid:SampleGrid,count:usize,
                              max_working_bytes:usize,max_tap_terms:usize)
     ->Result<TapPlan,Error>{
+    compile_taps(delays,grid,count,TapInputs::Links,max_working_bytes,max_tap_terms)
+}
+
+/// Primitive secondary-noise projection for fractional-frequency TDI only.
+/// These 12 stationary inputs are not the six mutually correlated,
+/// generally nonstationary link measurements.
+pub fn sampled_secondary_taps(delays:&DelayTable<'_>,grid:SampleGrid,count:usize,
+                              max_working_bytes:usize,max_tap_terms:usize)
+    ->Result<TapPlan,Error>{
+    if grid.observable!=Observable::FractionalFrequency{return Err(Error::InvalidInput);}
+    compile_taps(delays,grid,count,TapInputs::Secondary,max_working_bytes,max_tap_terms)
+}
+
+fn compile_taps(delays:&DelayTable<'_>,grid:SampleGrid,count:usize,inputs:TapInputs,
+                max_working_bytes:usize,max_tap_terms:usize)->Result<TapPlan,Error>{
     weights(grid.degree)?;
     paths(grid.generation)?;
     if count==0 || !grid.start_s.is_finite() || !grid.cadence_s.is_finite()
@@ -266,6 +308,7 @@ pub fn sampled_michelson_taps(delays:&DelayTable<'_>,grid:SampleGrid,count:usize
     }
     let entries=count.checked_mul(6).and_then(|v|v.checked_mul(4*grid.generation))
         .and_then(|v|v.checked_mul(grid.degree+1)).and_then(|v|v.checked_mul(2))
+        .and_then(|v|v.checked_mul(inputs.terms_per_measurement()))
         .ok_or(Error::Allocation)?;
     if entries>max_tap_terms{return Err(Error::InvalidInput);}
     let time=|i:usize|grid.start_s+grid.cadence_s*i as f64;
@@ -273,26 +316,27 @@ pub fn sampled_michelson_taps(delays:&DelayTable<'_>,grid:SampleGrid,count:usize
         return Err(Error::InvalidInput);
     }
     let (mut low,mut high)=(0i64,0i64);
-    visit_taps(delays,grid,count,|_,_,_,lag,_|{
+    visit_taps(delays,grid,count,inputs,|_,_,_,lag,_|{
         low=low.min(lag);high=high.max(lag);Ok(())
     })?;
     let prehistory=usize::try_from(high).map_err(|_|Error::Allocation)?;
     let lookahead=usize::try_from(-low).map_err(|_|Error::Allocation)?;
     let taps=prehistory.checked_add(lookahead).and_then(|v|v.checked_add(1)).ok_or(Error::Allocation)?;
-    let cells=count.checked_mul(taps).and_then(|v|v.checked_mul(18)).ok_or(Error::Allocation)?;
+    let latent_channels=inputs.channels();
+    let cells=count.checked_mul(taps).and_then(|v|v.checked_mul(3*latent_channels)).ok_or(Error::Allocation)?;
     if cells.checked_mul(8).ok_or(Error::Allocation)?>max_working_bytes{return Err(Error::Allocation);}
     let mut values=Vec::new();
     values.try_reserve_exact(cells).map_err(|_|Error::Allocation)?;
     values.resize(cells,0.);
-    visit_taps(delays,grid,count,|i,o,link,lag,v|{
+    visit_taps(delays,grid,count,inputs,|i,o,link,lag,v|{
         let tap=usize::try_from(lag-low).map_err(|_|Error::InvalidInput)?;
         if tap>=taps{return Err(Error::InvalidInput);}
-        let index=((i*taps+tap)*3+o)*6+link;
+        let index=((i*taps+tap)*3+o)*latent_channels+link;
         values[index]+=v;
         Ok(())
     })?;
     if values.iter().any(|v|!v.is_finite()){return Err(Error::NonFinite);}
-    Ok(TapPlan{prehistory,lookahead,values})
+    Ok(TapPlan{prehistory,lookahead,values,latent_channels})
 }
 
 #[cfg(test)]
@@ -318,6 +362,32 @@ mod tests{
         assert!(sample(&x,0,0.5,7,&w).is_none());
         assert_eq!(sample(&x,0,31.,7,&w),Some(31_f64.powi(3)));
         assert!((sample(&x,0,12.875,7,&w).unwrap()/12.875_f64.powi(3)-1.).abs()<1e-14);
+    }
+    #[test]
+    fn secondary_integer_grid_reuses_opposite_tm_driver(){
+        let times=[-200.,1000.];
+        let delays=[[8.;6];2];
+        let rates=[[0.;6];2];
+        let table=DelayTable::new(&times,&delays,&rates).unwrap();
+        let grid=SampleGrid{start_s:80.,cadence_s:4.,generation:2,
+            observable:Observable::FractionalFrequency,degree:15,workers:1};
+        let count=3;
+        let l=sampled_michelson_taps(&table,grid,count,1_000_000,1_000_000).unwrap();
+        let p=sampled_secondary_taps(&table,grid,count,1_000_000,1_000_000).unwrap();
+        assert_eq!(l.lookahead,0);
+        assert_eq!(p.lookahead,0);
+        assert_eq!(p.prehistory,l.prehistory+2);
+        for t in 0..count{for d in 0..=p.prehistory{for o in 0..3{for a in 0..6{
+            let get=|lag:usize,link:usize|if lag<=l.prehistory{
+                l.values[((t*(l.prehistory+1)+lag)*3+o)*6+link]
+            }else{0.};
+            let base=((t*(p.prehistory+1)+d)*3+o)*12;
+            assert_eq!(p.values[base+a],get(d,a));
+            let reverse=if d>=2{get(d-2,REVERSE[a])}else{0.};
+            assert_eq!(p.values[base+6+a],get(d,a)+reverse);
+        }}}}
+        let phase=SampleGrid{observable:Observable::Phase,..grid};
+        assert!(sampled_secondary_taps(&table,phase,count,1_000_000,1_000_000).is_err());
     }
     #[test]
     fn tap_plan_matches_sampled_moving_paths(){
