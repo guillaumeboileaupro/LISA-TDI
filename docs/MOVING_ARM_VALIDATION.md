@@ -76,3 +76,15 @@ The six-link time record consumes 786,432 bytes. Local pilot runtime was approxi
 - Full optical-bench and test-mass measurement equations, ranging errors, orbital interpolation convergence and filtering effects.
 - Leading-order finite-arm harmonic response and signal/noise pilot are now implemented: see [plane-wave validation](PLANE_WAVE_VALIDATION.md). Independent simulator, broadband response, corrections of order v/c, sky integration and SGWB qualification remain open.
 - Multi-segment cyclostationary covariance and source separation; no scientific ML training before these data contracts are qualified.
+
+## Rust sampled-delay and Michelson qualification
+
+The [ESA manual pilot 52422371296](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52422371296) on commit `63e10b5a4cd10093fd54b47820a90a2527264cb5` passed all steps. Same checksum-pinned geometrical CReMA orbit inputs and 16,384 laser samples, 16,260 jointly valid samples. Rust independently evaluates Hermite delay values and rates, noncommuting beam prefixes, and locally centered barycentric link interpolation with per-channel support. One- and four-worker results match bitwise, including validity. The native implementation rejects delay queries outside the ephemeris; it does not solve the orbit light cone itself.
+
+| Observable | Max absolute Rust vs Python | 1 worker | 4 workers |
+| --- | ---: | ---: | ---: |
+| TDI-1 fractional frequency | 1.57e-28 | 0.05766 s | 0.03290 s |
+| TDI-2 fractional frequency | 2.14e-28 | 0.09874 s | 0.04579 s |
+| Unweighted laser negative control | 2.08e-28 | 0.09555 s | 0.04437 s |
+
+The TDI-2 residual was checked against the exact geometric path oracle, and the absolute RMS acceptance of 1e-24 was met. The negative control is the same fractional-frequency input without Doppler weights, not a calibrated phase observation. Timings include Python conversion and bindings, not the orbit solver. Overall laser pilot 4.626 s and 77,700 KiB peak RSS (includes Python and native runs). Single run, not a statistical scaling benchmark. Still open: full native light-cone/orbit solver, broadband, genuine calibrated phase inputs on ESA (synthetic phase is tested), realistic multi-noise observations, GPU and distributed execution.

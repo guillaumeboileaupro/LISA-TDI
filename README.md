@@ -78,3 +78,7 @@ and global nonstationary covariance remain open.
 ### Rust CPU angular response
 
 Build the independent native crate with `cargo test --manifest-path native/rust/Cargo.toml`, then install the explicit PyO3 extension with `python -m pip install ./native/python`. Call `lisa_tdi.native_sky.isotropic_xyz_response_native(..., workers=4)` for the native angular kernel. Python prepares retarded geometry only; the Rust kernel streams sky terms and computes the entire complex covariance. The independent Python implementation remains an oracle, not the intended production hot path.
+
+### Rust sampled Michelson
+
+The same `native/python` extension exposes `lisa_tdi.native_retarded.michelson_xyz_native`, accepting `TabulatedDelays`, six sender-receiver link records, explicit measurement convention, generation, interpolation degree and worker count. This is a separate native path, not a fallback. See [moving-arm qualification](docs/MOVING_ARM_VALIDATION.md).
