@@ -63,3 +63,7 @@ or broadband isotropic response is claimed.
 ## Independent directional response
 
 See [directional validation](DIRECTIONAL_RESPONSE_VALIDATION.md) for the external simulator, broadband and angular convergence pilots and their limitations.
+
+## Independent stochastic SGWB realization
+
+See [stochastic sky validation](STOCHASTIC_SKY_VALIDATION.md) for physical normalization, Rust projection, finite-window CSD estimates and bounded CReMA ensemble evidence.
