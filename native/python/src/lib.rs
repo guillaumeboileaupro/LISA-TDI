@@ -27,6 +27,8 @@ fn lisa_tdi_native(module: &Bound<'_,PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(sampled_michelson,module)?)?;
     module.add_class::<broadband::NativeConstellation>()?;
     module.add_class::<broadband::NativeSampledStrain>()?;
+    module.add_class::<broadband::NativeFrozenSkyTransfer>()?;
+    module.add_class::<broadband::NativePreparedSkyPaths>()?;
     Ok(())
 }
 

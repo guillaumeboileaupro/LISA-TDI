@@ -120,3 +120,29 @@ Python-only implementation is not production completion.
   model and the existing scientific acceptance limits. This integrates the
   native secondary spectral kernel; it does not qualify a full instrument,
   new noise physics, or broadband isotropic GW injection.
+
+### TDI-04.1c.1 / TDI-04.1c.2 independent SGWB acceptance
+
+1. Own plane-wave sky projection in Rust. Reuse an independently tested
+   GW-Core diagonal Fourier sampler via pinned dependency. One-sided
+   total strain PSD S_h is split into independent sky cells and
+   polarizations as S_h*w_d/(8*pi), with DC and even Nyquist zero.
+2. Keep the physical latent strain origin at the ephemeris coordinate
+   origin. Hold the geometry at a declared epoch for frozen Fourier
+   draws; retain absolute phase per sky node. Cache native transfer only
+   within an explicit byte budget and check bitwise 1/4-worker parity.
+3. Independently validate the frozen transfer against direct harmonic
+   response and the ensemble CSD against the angular quadrature.
+4. For moving observations, cache the exact retarded path states on the
+   observation grid with explicit geometry byte budget, synthesize one
+   direction's sampled strain and harmonic derivative at a time, and
+   reject unsupported retarded endpoints (no periodic wrap/padding).
+5. Use paired identical latent realizations for frozen vs moving
+   differences. Compare short boxcar empirical CSD to an exact frozen
+   finite-window expectation, including positive and conjugated negative
+   frequency leakage; validate the oracle with a direct DFT fixture.
+6. Record independent realization IDs, source/geometry hashes, bands,
+   sample axes, quadrature, response generation, resource measurements,
+   normalized CSD errors and limitations. A short local segment is not
+   global stationary moving-arm covariance or full physical SGWB
+   separation qualification.

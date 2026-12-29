@@ -68,3 +68,67 @@ impl NativeSampledStrain{
             .map(|r|r.into_iter().map(|x|(x.values,x.valid)).unzip()).map_err(err)
     }
 }
+
+use lisa_tdi_kernels::{stochastic::{FrozenSkyTransfer, PreparedSkyPaths}, SkyNode};
+use pyo3::types::PyBytes;
+
+type SkyTuple = (Vector,Vector,Vector,f64);
+
+#[pyclass(frozen)]
+pub struct NativeFrozenSkyTransfer { inner: FrozenSkyTransfer }
+
+#[pymethods]
+impl NativeFrozenSkyTransfer {
+    #[new]
+    #[allow(clippy::too_many_arguments)]
+    fn new(py: Python<'_>, geometry: PyRef<'_, NativeConstellation>, epoch: f64,
+           frequencies: Vec<f64>, sky: Vec<SkyTuple>, generation: usize,
+           workers: usize, max_transfer_bytes: usize) -> PyResult<Self> {
+        let nodes = sky.into_iter().map(|(k,u,v,weight_sr)| SkyNode{k,u,v,weight_sr}).collect::<Vec<_>>();
+        let geometry = &geometry.geometry;
+        let inner = py.allow_threads(|| FrozenSkyTransfer::new(geometry,epoch,&frequencies,
+            &nodes,generation,workers,max_transfer_bytes)).map_err(err)?;
+        Ok(Self{inner})
+    }
+    #[getter]
+    fn transfer_bytes(&self) -> usize { self.inner.transfer_bytes() }
+
+    fn project<'py>(&self, py: Python<'py>, coefficients: &Bound<'_,PyBytes>,
+                    workers: usize) -> PyResult<Bound<'py,PyBytes>> {
+        let input = coefficients.as_bytes();
+        let values = py.allow_threads(|| self.inner.project(input,workers)).map_err(err)?;
+        let bytes = values.len().checked_mul(48).ok_or_else(||err(Error::Allocation))?;
+        PyBytes::new_with(py,bytes,|out| {
+            for (dst,value) in out.chunks_exact_mut(16).zip(values.into_iter().flatten()) {
+                dst[..8].copy_from_slice(&value.re.to_le_bytes());
+                dst[8..].copy_from_slice(&value.im.to_le_bytes());
+            }
+            Ok(())
+        })
+    }
+}
+
+#[pyclass(frozen)]
+pub struct NativePreparedSkyPaths { inner: PreparedSkyPaths }
+
+#[pymethods]
+impl NativePreparedSkyPaths {
+    #[new]
+    fn new(py:Python<'_>,geometry:PyRef<'_,NativeConstellation>,times:Vec<f64>,
+           generation:usize,workers:usize,max_geometry_bytes:usize)->PyResult<Self> {
+        let geometry=&geometry.geometry;
+        let inner=py.allow_threads(move ||PreparedSkyPaths::new(geometry,times,generation,
+            workers,max_geometry_bytes)).map_err(err)?;
+        Ok(Self{inner})
+    }
+    #[getter]
+    fn geometry_bytes(&self)->usize {self.inner.geometry_bytes()}
+    fn support_bounds(&self)->(f64,f64) {self.inner.support_bounds()}
+    fn response(&self,py:Python<'_>,strain:PyRef<'_,NativeSampledStrain>,
+                u:Vector,v:Vector,k:Vector,workers:usize)->PyResult<(Vec<[f64;3]>,Vec<[bool;3]>)> {
+        let frame=Frame::new(u,v,k).map_err(err)?;
+        let strain=&strain.strain;
+        py.allow_threads(|| self.inner.response(strain,frame,workers))
+            .map(|r|r.into_iter().map(|x|(x.values,x.valid)).unzip()).map_err(err)
+    }
+}

@@ -53,3 +53,10 @@ The static and moving-arm secondary-noise pilots must use the matching
 pinned LISA-Noise Python and native packages in requirements-pilot.txt.
 Retain the same seed, geometry, band and calibration for backend comparisons;
 run the pinned ESA workflow on changes to this integration.
+
+For stochastic sky changes, preserve independent direction/polarization
+latent draws (never replace them with a draw of the projected covariance).
+Run the native Rust/installed-extension tests and pinned ESA stochastic
+pilot; compare finite-window and moving CSDs only with the correct sample
+axes and source support. Keep the detector physics in Rust and common
+FFT/seed contracts in GW-Core.
