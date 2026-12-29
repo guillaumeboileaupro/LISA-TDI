@@ -62,27 +62,35 @@ impl Sum {
     }
 }
 
+fn directional_response(f: f64, terms: &[PathTerm], sky_node: &SkyNode)
+    -> Result<[[Complex; 2]; 3], Error> {
+    let mut response = [[Complex::default(); 2]; 3];
+    for term in terms {
+        let nu=dot(term.direction,sky_node.u);
+        let nv=dot(term.direction,sky_node.v);
+        let d=std::array::from_fn::<_,3,_>(|i| term.direction[i]-sky_node.k[i]);
+        let delta=term.tau_s*dot(d,d)/2.;
+        let phase=-2.*PI*f*(term.offset_s+dot(term.receiver_offset_m,sky_node.k)/C_M_S+delta/2.);
+        let (sin,cos)=phase.sin_cos();
+        let amplitude=-PI*f*term.signed_jacobian*term.tau_s*sinc(f*delta);
+        let pattern=[nu*nu-nv*nv,2.*nu*nv];
+        for (p,value) in pattern.into_iter().enumerate() {
+            response[term.channel][p].re += -amplitude*sin*value;
+            response[term.channel][p].im += amplitude*cos*value;
+        }
+    }
+    if response.iter().flatten().any(|z| !z.re.is_finite() || !z.im.is_finite()) {
+        return Err(Error::NonFinite);
+    }
+    Ok(response)
+}
+
 fn one_frequency(f: f64, terms: &[PathTerm], sky: &[SkyNode])
     -> Result<[Complex;9], Error> {
     let mut real=[Sum::default();9];
     let mut imag=[Sum::default();9];
     for sky_node in sky {
-        let mut response=[[Complex::default();2];3];
-        for term in terms {
-            let nu=dot(term.direction,sky_node.u);
-            let nv=dot(term.direction,sky_node.v);
-            let d=std::array::from_fn::<_,3,_>(|i| term.direction[i]-sky_node.k[i]);
-            let delta=term.tau_s*dot(d,d)/2.;
-            let phase=-2.*PI*f*(term.offset_s+dot(term.receiver_offset_m,sky_node.k)/C_M_S+delta/2.);
-            let (sin,cos)=phase.sin_cos();
-            let amplitude=-PI*f*term.signed_jacobian*term.tau_s*sinc(f*delta);
-            let pattern=[nu*nu-nv*nv,2.*nu*nv];
-            // -i A exp(i phase) where A = +pi f tau weighted sinc.
-            for (p,value) in pattern.into_iter().enumerate() {
-                response[term.channel][p].re += -amplitude*sin*value;
-                response[term.channel][p].im += amplitude*cos*value;
-            }
-        }
+        let response=directional_response(f, terms, sky_node)?;
         let w=sky_node.weight_sr/(8.*PI);
         for i in 0..3 {
             for j in i..3 {
@@ -174,3 +182,5 @@ pub mod retarded;
 
 pub mod orbit;
 pub mod broadband;
+
+pub mod stochastic;

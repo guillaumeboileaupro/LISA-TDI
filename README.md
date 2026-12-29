@@ -97,3 +97,11 @@ python scripts/moving_arm_secondary_pilot.py /path/to/esa/oem --noise-workers 4 
 The requirements pin LISA-Noise and its Rust/PyO3 extension to the same
 revision. The independent Python noise reference is explicit; missing Rust
 is not a fallback. See [moving-arm validation](docs/MOVING_ARM_VALIDATION.md).
+
+### Independent stochastic broadband sky draws
+
+The `lisa_tdi.stochastic_sky` interface accepts an explicit total one-sided
+strain PSD and sky quadrature, seeded independent polarization/direction
+draws, and native frozen or moving geometry projection. It retains the
+latent origin, band, sample grid and SHA-256 identities. The bounded
+qualification is described in [stochastic sky validation](docs/STOCHASTIC_SKY_VALIDATION.md).

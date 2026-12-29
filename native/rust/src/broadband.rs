@@ -84,6 +84,7 @@ impl SampledStrain {
 pub struct Frame { u:Vector,v:Vector,k:Vector }
 
 impl Frame {
+    pub(crate) fn vectors(self) -> (Vector,Vector,Vector) { (self.u,self.v,self.k) }
     pub fn new(u:Vector,v:Vector,k:Vector)->Result<Self,Error>{
         if !unit(u)||!unit(v)||!unit(k)||dot(u,v).abs()>1e-12
             || dot(u,k).abs()>1e-12 || dot(v,k).abs()>1e-12

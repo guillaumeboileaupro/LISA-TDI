@@ -8,6 +8,10 @@ on:
       - "scripts/secondary_noise_pilot.py"
       - "scripts/moving_arm_secondary_pilot.py"
       - "scripts/moving_arm_signal_pilot.py"
+      - "scripts/stochastic_sky_pilot.py"
+      - "src/lisa_tdi/stochastic_sky.py"
+      - "native/rust/src/stochastic.rs"
+      - "native/python/src/broadband.rs"
 permissions:
   contents: read
 jobs:
@@ -48,6 +52,8 @@ jobs:
       - name: Check broadband and full isotropic response
         run: |
           python scripts/directional_response_pilot.py "$RUNNER_TEMP/esa-orbits" --native
+      - name: Qualify independent broadband SGWB sky draws
+        run: python scripts/stochastic_sky_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Install independent response reference
         run: python -m pip install -r requirements-reference.txt
       - name: Compare DDPC links and PyTDI-1 and PyTDI-2
