@@ -54,12 +54,17 @@ def _inputs(times_s, frequency_hz, geometry, frame):
     return t, f
 
 
-def _link(t, f, geometry, frame, link, tau):
+def _link_geometry(t, geometry, link, tau):
     s, r = (int(i)-1 for i in link)
     receive, _ = geometry.spacecraft[r].state(t)
     emit, _ = geometry.spacecraft[s].state(t-tau)
     n = receive-emit
     n /= np.linalg.norm(n, axis=-1)[:, None]
+    return receive, n
+
+
+def _link(t, f, geometry, frame, link, tau):
+    receive, n = _link_geometry(t, geometry, link, tau)
     nu, nv = n @ frame.u, n @ frame.v
     pattern = np.column_stack((nu**2-nv**2, 2*nu*nv))
     # Stable 1-k.n even when nearly parallel. Eliminate the removable
@@ -106,6 +111,15 @@ def xyz_response(times_s: np.ndarray, frequency_hz: float, *,
     """
     t, f = _inputs(times_s, frequency_hz, geometry, frame)
     out = np.zeros((len(t), 3, 2), dtype=complex)
+    for i, sign, q, _, tau, jac, link in _retarded_terms(t, geometry, generation):
+        out[:, i] += sign*jac[:, None]*_link(q, f, geometry, frame, link, tau)
+    if not np.isfinite(out).all():
+        raise ValueError("TDI plane-wave response outside floating-point range")
+    return out
+
+
+def _retarded_terms(t, geometry, generation):
+    """Yield path terms with stable accumulated offset and exact rate product."""
     for i in range(3):
         for sign, path in zip((1, -1), michelson_paths(i+1, generation)):
             offset = np.zeros_like(t)
@@ -113,9 +127,6 @@ def xyz_response(times_s: np.ndarray, frequency_hz: float, *,
             for link in path_links(path):
                 q = t-offset
                 tau, rate = geometry.at(link, q)
-                out[:, i] += sign*jac[:, None]*_link(q, f, geometry, frame, link, tau)
+                yield i, sign, q, offset, tau, jac, link
                 offset += tau
                 jac *= 1-rate
-    if not np.isfinite(out).all():
-        raise ValueError("TDI plane-wave response outside floating-point range")
-    return out

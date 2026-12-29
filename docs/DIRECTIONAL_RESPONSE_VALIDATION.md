@@ -1,0 +1,147 @@
+# Directional response qualification - broadband and isotropic covariance
+
+## Scope and reproducibility
+
+Same SHA-256-pinned ESA CReMA 2.0 SUN/EME2000 states, TCB epoch 2038-01-01,
+as [moving-arm qualification](MOVING_ARM_VALIDATION.md). Both external
+and local models receive identical Cartesian position and directed
+retarded geometric light-time functions. This isolates the response and
+delay-chain implementations; it is not an independent orbit propagation,
+SSB transformation, relativistic light-time or velocity-dependent GW
+response qualification. Source coordinates passed to the DDPC reference
+are treated as angles in the shared Cartesian axes, not astronomical
+ICRS coordinates transformed to the OEM axes.
+
+Python 3.12.16; NumPy 2.3.5 for the external pilot; lisagwresponse 4.0.0,
+PyTDI 2.1.0, lisaconstants 2.0.2, Astropy 8.0.3 and SciPy 1.18.1.
+The lisaconstants/Astropy compatibility warning concerns vacuum
+permeability, which does not enter the evaluated response.
+
+```bash
+python -m pip install -r requirements-pilot.txt -e ".[spectral]"
+OPENBLAS_NUM_THREADS=1 python scripts/directional_response_pilot.py /path/to/esa-orbits
+python -m pip install -r requirements-reference.txt
+OPENBLAS_NUM_THREADS=1 python scripts/external_response_pilot.py /path/to/esa-orbits
+```
+
+The manual workflow retrieves the exact three OEM inputs from the pinned
+ESA Git commit. The scripts emit machine-readable per-case JSON and
+assert numeric tolerances. The ordinary CI does not require the external
+simulators or orbit downloads.
+
+## External reference: independent link and TDI algorithms
+
+Use the publicly released
+[lisagwresponse](https://lisa-simulation.pages.in2p3.fr/gw-response/)
+and [PyTDI](https://lisa-simulation.pages.in2p3.fr/pytdi/) implementations,
+not copied local equations. DDPC receiver-first labels are reversed from
+our sender-first labels. Both real quadratures of each polarization are
+computed independently and combined into the complex response. PyTDI
+builds its own sampled delay combinations with delay and measurement
+interpolation orders 7 and 15 and the frequency weighting enabled.
+The local reference evaluates analytic strain at exact retarded times
+with a product of delay-rate Jacobians. Both use a common epoch and
+shift_sun=never. 2,048 samples at 0.5 s cadence; the central 1,448 are
+compared. Two sky directions, 11 frequency probes from 0.1 to 100 mHz
+including the three nominal equal-arm TDI-2 transfer zeros, and both
+Michelson generations. No division by a nominal analytic zero is used.
+
+Observed maxima over 44 generation/direction/frequency cases:
+
+| Metric | TDI-1 | TDI-2 |
+| --- | ---: | ---: |
+| Six links, per-link relative RMS | 1.11e-12 | 1.11e-12 |
+| A, channel-relative RMS | 8.52e-12 | 1.20e-10 |
+| E, channel-relative RMS | 2.24e-11 | 6.62e-10 |
+| T, channel-relative RMS | 8.69e-10 | 3.83e-8 |
+| Any channel RMS error / strongest channel RMS | 2.13e-12 | 1.23e-10 |
+| Absolute fitted complex phase (rad) | 1.06e-11 | 6.88e-11 |
+
+The fitted phase is the phase of the complex inner product over common
+time support and both polarizations, not the maximum instantaneous
+phase. The near-null T response amplifies relative limits; per-channel
+norms relative to the strongest channel are emitted alongside errors.
+Acceptance is link relative RMS <1e-9, channel RMS normalized to the
+strongest channel <1e-6 and absolute fitted phase <1e-5 rad. The
+tolerances allow interpolation and differing approximations to delay
+rate products; the observed errors are much smaller. No claim is made
+about exact-null phase, extreme collinearity in the external code, or
+all possible sources and constellations. Runtime 15.14 s; peak RSS
+151,344 KiB on the pilot host.
+
+## Broadband strain
+
+For a link, n is the unit retarded emitter-to-receiver direction,
+k the GW propagation vector and tau the geometric light time.
+Let q=t-k.r_receiver/c and delta=tau |n-k|^2/2. For polarization p,
+
+    y = -tau/2 sum_p (n.e_p.n) [h_p(q)-h_p(q-delta)]/delta.
+
+The quotient is the exact secant of a piecewise cubic Hermite
+interpolant, with a derivative limit at delta=0. Near-coincident
+endpoints are evaluated using polynomial coefficients; cross-knot
+intervals are split to avoid subtractive cancellation. Derivatives
+can be supplied or estimated with second-order finite differences.
+The response returns per-link or per-channel validity; missing strain
+support is NaN, and ephemeris extrapolation raises an error. No
+anti-aliasing or oversampling is silently applied. The caller must
+choose a grid appropriate to the waveform bandwidth and derivative
+accuracy.
+
+Tests compare exact cubic secants, a chirp against independent analytic
+endpoint differences, a moving-arm 17-mode sum against analytic harmonic
+TDI, and collinear and boundary cases.
+
+Pilot: 32 modes, 2-90 mHz, two complex polarization amplitudes per mode,
+seed 42, 512 TDI-2 samples on CReMA 2.0. Analytic strain derivatives
+supplied. Relative time-domain RMS vs the direct harmonic sum:
+
+| Strain cadence | X | Y | Z |
+| --- | ---: | ---: | ---: |
+| 1 s | 7.29e-5 | 1.18e-4 | 8.11e-5 |
+| 0.5 s | 6.97e-6 | 8.16e-6 | 6.20e-6 |
+| 0.25 s | 2.99e-7 | 2.42e-7 | 2.60e-7 |
+
+This is a numerical interpolation validation, not an astrophysical
+waveform model or an independent broadband simulator comparison.
+
+## Full polarization-summed isotropic response
+
+For total one-sided strain PSD S_h(f) summed over sky and both
+polarizations, unpolarized isotropic power per polarization and
+steradian is S_h/(8*pi). Define
+
+    R_ij(t,f) = (1/(8*pi)) integral sum_p F_i^p F_j^{p*} dOmega.
+    S_ij(t,f) = R_ij(t,f) S_h(f).
+
+F includes retarded generation-specific path phase and fractional
+frequency Jacobians. The global carrier and common sky-dependent
+origin phase cancel exactly in F F^H. Frequency and angular chunks
+bound intermediate memory; output is full complex XYZ covariance per
+epoch and frequency. Form AET via the declared orthonormal basis.
+This is a local-in-time model, not an exact Fourier covariance for
+nonstationary orbital data.
+
+Gauss-Legendre mu=cos(theta) and periodic azimuth weights sum to
+4*pi. Tests compare explicit direction-by-direction harmonic sums,
+polarization rotation, monopole/dipole/quadrupole moments, translation,
+Hermiticity, positivity, nonzero T and the independent analytic
+static equilateral long-wavelength result. For x=2*pi*f*tau, the
+leading A/E auto-response is (18/5)x^4 in generation 1 and
+(288/5)x^6 in generation 2 under the above normalization.
+
+Four CReMA epochs (0,91,182,273 days), 16 log-spaced frequency bins
+0.1-100 mHz, TDI-2. Compare against 48x96 solid-angle nodes:
+
+| Quadrature | Max relative Frobenius | Max relative A auto | E auto | T auto |
+| --- | ---: | ---: | ---: | ---: |
+| 12x24 | 2.52e-13 | 1.32e-13 | 1.71e-13 | 8.10e-10 |
+| 24x48 | 1.80e-13 | 9.89e-14 | 1.09e-13 | 3.65e-10 |
+
+These values are refinement differences, not estimates of total
+physical modeling error. The total-strain convention is explicit,
+including polarization factor. T is not treated as a zero-response
+channel. Joint broadband and covariance pilot runtime 6.78 s, peak
+RSS 40,028 KiB. No HEALPix map, anisotropic foreground, stochastic
+injection, higher-order velocity response or global nonstationary
+covariance is certified here.

@@ -45,6 +45,8 @@ Python; optional Rust and C++ numerical kernels. CPU execution is the reference 
 and the path ordering and fractional-frequency chain weights from
 `michelson`. It returns analytic harmonics in the two-polarization
 basis, not time-independent PSD transfer matrices. It does not own
-sky populations, noise driver generation or inference. Large frequency
-and sky arrays must be processed in bounded chunks once the angular
-response integration is implemented.
+sky populations, noise driver generation or inference. The broadband path consumes explicit sampled strain, optional derivatives
+and returns support masks. `sky_response` aggregates the same geometric
+path terms in bounded frequency/sky chunks into full time-local complex
+XYZ covariance. This is not a stochastic time-series generator or a
+stationary PSD for a moving detector.

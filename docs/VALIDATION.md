@@ -59,3 +59,7 @@ reference conventions, tests and bounded ESA orbit experiment. The
 directional response remains restricted to harmonics and leading-order
 GW physics on geometric ephemerides; no independent simulator agreement
 or broadband isotropic response is claimed.
+
+## Independent directional response
+
+See [directional validation](DIRECTIONAL_RESPONSE_VALIDATION.md) for the external simulator, broadband and angular convergence pilots and their limitations.
