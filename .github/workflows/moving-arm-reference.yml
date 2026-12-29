@@ -35,7 +35,9 @@ jobs:
       - name: Check directional signal and mixed complex CSD
         run: python scripts/moving_arm_signal_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Check broadband and full isotropic response
-        run: python scripts/directional_response_pilot.py "$RUNNER_TEMP/esa-orbits"
+        run: |
+          python -m pip install ./native/python
+          python scripts/directional_response_pilot.py "$RUNNER_TEMP/esa-orbits" --native
       - name: Install independent response reference
         run: python -m pip install -r requirements-reference.txt
       - name: Compare DDPC links and PyTDI-1 and PyTDI-2

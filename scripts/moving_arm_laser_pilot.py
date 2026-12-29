@@ -15,6 +15,7 @@ import time
 import resource
 
 import numpy as np
+from gw_constants import C_M_S, LISA_NOMINAL_LASER_WAVELENGTH_M
 
 from lisa_tdi.ephemeris import GeometricDelays, read_esa_oem
 from lisa_tdi.michelson import Measurement, michelson_paths, michelson_xyz, path_links
@@ -29,7 +30,7 @@ HASHES = (
 EPOCH = "2038-01-01T00:00:00"
 N,FS = 16384,2.
 LASER_ASD_HZ = 30.
-CARRIER_HZ = 299792458./1064e-9
+CARRIER_HZ = C_M_S/LISA_NOMINAL_LASER_WAVELENGTH_M
 BAND_HZ = (.001,.04)
 
 

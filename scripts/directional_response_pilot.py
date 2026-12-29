@@ -22,7 +22,7 @@ def model_from_directory(directory):
         epoch_tcb=EPOCH, expected_sha256=digest) for j,digest in enumerate(HASHES)))
 
 
-def run(directory):
+def run(directory, native=False):
     start=time.perf_counter()
     model=model_from_directory(directory)
     epochs=86400.*np.array([0,91,182,273])
@@ -33,6 +33,24 @@ def run(directory):
         r=isotropic_xyz_response(epochs,frequencies,geometry=model,
                                   sky=gauss_legendre_sky(n,2*n),generation=2)
         matrices.append(basis@r@basis.T)
+    native_metrics={}
+    if native:
+        from lisa_tdi.native_sky import isotropic_xyz_response_native
+        durations=[]
+        backend=[]
+        for workers in (1,4):
+            begun=time.perf_counter()
+            native_response=isotropic_xyz_response_native(
+                epochs,frequencies,geometry=model,sky=gauss_legendre_sky(24,48),
+                generation=2,workers=workers)
+            durations.append(time.perf_counter()-begun)
+            backend.append(basis@native_response@basis.T)
+        np.testing.assert_array_equal(backend[0],backend[1])
+        scale=np.linalg.norm(matrices[1],axis=(-2,-1))
+        err=float(np.max(np.linalg.norm(backend[0]-matrices[1],axis=(-2,-1))/scale))
+        assert err<2e-10
+        native_metrics=dict(native_workers=[1,4],native_runtime_s=durations,
+                            native_matrix_error=err)
     ref=matrices[-1]
     normal=np.linalg.norm(ref,axis=(-2,-1))
     errors=[float(np.max(np.linalg.norm(r-ref,axis=(-2,-1))/normal)) for r in matrices[:-1]]
@@ -70,11 +88,13 @@ def run(directory):
                 aet_auto_response=autos.tolist(),broadband_modes=len(f),
                 broadband_points=len(t),strain_cadence_s=[1.,.5,.25],
                 broadband_relative_rms_xyz=broadband,
-                runtime_s=time.perf_counter()-start,
+                **native_metrics, runtime_s=time.perf_counter()-start,
                 peak_rss_kib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
 
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("orbit_directory",type=Path)
-    print(json.dumps(run(parser.parse_args().orbit_directory),indent=2))
+    parser.add_argument("--native",action="store_true")
+    args=parser.parse_args()
+    print(json.dumps(run(args.orbit_directory,args.native),indent=2))

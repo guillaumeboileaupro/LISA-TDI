@@ -92,3 +92,16 @@ orbital/time coordinates and physical light-time comparison.
 TDI-03.3a extends angular validation; TDI-04.1c requires calibrated
 stochastic sky synthesis and finite-realization covariance before an
 inference workflow. No claim of stationary PSD for moving orbits.
+
+## Native production gate
+
+Rust-first production on Linux; independent C++20 scientific and CUDA/ROCm backends where justified. Python is a reference, notebook/CLI interface or framework-specific adapter, not the sole production engine. PyO3 binds Rust and pybind11 binds C++; common versioned data contracts, parallel CPU and distributed Slurm/HTCondor task design are required from the start. No unconditional CUDA dependency or silent backend fallback.
+
+Port retarded geometry, TDI path evaluation and angular/broadband kernels to Rust first; use independent C++/GPU kernels for accelerator workloads. Preserve Python reference and explicit native bindings; compare complex XYZ/AET, support masks and near-null errors.
+
+1. Inventory validated reference kernels and boundary contracts.
+2. Implement independent Rust production libraries and C++ scientific/GPU kernels by demonstrated need; expose safe PyO3/pybind11 adapters.
+3. Compare against Python/reference physics using versioned constants, data, seeds and tolerances.
+4. Measure parallel scaling, memory, deterministic CPU behavior and supported GPU/HPC execution through GW-Compute; preserve Linux-only qualification.
+
+Python-only implementation is not production completion.

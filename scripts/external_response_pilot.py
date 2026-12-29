@@ -8,6 +8,7 @@ import resource
 import time
 
 import numpy as np
+from gw_constants import C_M_S, LISA_NOMINAL_ARM_M
 from lisagwresponse import ResponseFromStrain
 from pytdi import michelson
 
@@ -63,7 +64,8 @@ def run(directory):
                           shift_sun="never",orbits="unused")
         frame=PolarizationFrame(external.u,external.v,external.k)
         for f in (.0001,.0003,.001,.003,.01,.03,.06,.1,
-                  299792458./1e10,299792458./5e9,3*299792458./1e10):
+                  C_M_S/(4*LISA_NOMINAL_ARM_M), C_M_S/(2*LISA_NOMINAL_ARM_M),
+                  3*C_M_S/(4*LISA_NOMINAL_ARM_M)):
             external.frequency=f
             links=np.zeros((len(t),6,2),complex)
             xyz={g:np.zeros((len(t),3,2),complex) for g in combos}

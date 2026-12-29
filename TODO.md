@@ -76,3 +76,12 @@ TDI-05 open.
 - [ ] **TDI-03.2e**: Compare physically transformed ICRS/EME2000 and SSB orbit/time conventions and relativistic delays against official simulator inputs. Include dense orbital samples and independent pseudorange model.
 - [ ] **TDI-03.3a**: Compare directional covariance maps against independent angular response implementation on denser frequency and orbital epoch grids, including nearly collinear links and transfer zeros. Preserve per-channel absolute/scaled error and complex CSD.
 - [ ] **TDI-04.1c**: Implement and verify physically normalized independent sky/polarization Fourier draws, with finite duration and support margins; compare ensemble complex CSD to time-local quadrature before any SGWB component separation.
+
+## Native-first architecture correction
+
+- [ ] **Native production gate**: Port retarded geometry, TDI path evaluation and angular/broadband kernels to Rust first; use independent C++/GPU kernels for accelerator workloads. Preserve Python reference and explicit native bindings; compare complex XYZ/AET, support masks and near-null errors. Record owned native API, shared data schema, independent scientific parity, Linux build, parallel CPU and bounded-memory measurements. Qualify CUDA/ROCm and distributed execution by workload; do not close this gate on documentation or Python-only tests.
+- [ ] **Constants and configuration gate**: Audit all physical literals and consume versioned GW-Constants where applicable; retain explicit configuration, reference fixtures and historical parameter sets; test unit and binary64 parity.
+
+- [x] Replace audited production physical literals with GW-Constants 9fe32be; unchanged nominal model choices and independent test values. Verify remaining literals as model inputs or dedicated reference cases.
+
+- [ ] **Native sky-kernel qualification**: Independent Rust CPU-parallel angular covariance implemented with PyO3 adapter, test analytic one-link result, worker determinism and Python reference parity in CI. Run the CReMA manual native pilot and measure resources before production rollout; retarded orbit solver and broadband response still require native port.

@@ -11,7 +11,8 @@ import numpy as np
 from gw_core.contracts import FrequencyAxis, SampleAxis
 from gw_core.periodogram import Observable, periodogram
 from gw_core.stochastic import GaussianSpectrumSampler
-from lisa_noise.fractional_frequency import C_M_S, FractionalFrequencyNoise
+from lisa_noise.fractional_frequency import FractionalFrequencyNoise
+from gw_constants import C_M_S, LISA_NOMINAL_ARM_M
 from lisa_tdi.channel_basis import xyz_to_aet, xyz_to_aet_matrix
 from lisa_tdi.optical_links import optical_xyz_transfer
 from lisa_tdi.secondary_noise import secondary_xyz_covariance
@@ -19,7 +20,7 @@ from lisa_tdi.secondary_noise import secondary_xyz_covariance
 
 def run() -> dict:
     axis = SampleAxis(.2, 16384)
-    tau = 2.5e9/C_M_S
+    tau = LISA_NOMINAL_ARM_M/C_M_S
     f = np.fft.rfftfreq(axis.sample_count, 1/axis.sample_rate_hz)
     low, high = 1e-4, .08
     mask = (f >= low) & (f <= high)

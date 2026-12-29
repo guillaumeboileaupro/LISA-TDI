@@ -1,0 +1,12 @@
+[package]
+name = "lisa-tdi-native"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+[lib]
+name = "lisa_tdi_native"
+crate-type = ["cdylib"]
+[dependencies]
+lisa-tdi-kernels = { path = "../rust" }
+pyo3 = { version = "=0.23.5", features = ["extension-module"] }
