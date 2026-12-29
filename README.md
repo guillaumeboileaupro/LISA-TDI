@@ -66,4 +66,9 @@ frequency response for harmonic strain in a declared Cartesian
 polarization frame, with retarded endpoint geometry and TDI-1/TDI-2.
 See [plane-wave qualification](docs/PLANE_WAVE_VALIDATION.md) for
 the CReMA 2.0 signal/noise experiment, exact command and limitations.
-This is not yet a full moving-constellation SGWB response.
+`broadband` adds sampled h_plus/h_cross, with stable cubic secants and
+valid-support masks. `sky_response` supplies the full time-local complex
+XYZ covariance response to isotropic total one-sided strain PSD.
+See [external and broadband qualification](docs/DIRECTIONAL_RESPONSE_VALIDATION.md).
+Stochastic sky realizations, anisotropic maps, relativistic corrections
+and global nonstationary covariance remain open.

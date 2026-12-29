@@ -83,3 +83,12 @@ Record the exact test command, input/model versions, expected quantities and tol
 
 The full parent milestones remain open until the independent references and
 broadband/directional checks are complete.
+
+### Next integration boundary
+
+TDI-03.2b, TDI-03.2c and TDI-03.3 have numerical evidence on the
+shared ESA geometry. TDI-03.2e requires independently transformed
+orbital/time coordinates and physical light-time comparison.
+TDI-03.3a extends angular validation; TDI-04.1c requires calibrated
+stochastic sky synthesis and finite-realization covariance before an
+inference workflow. No claim of stationary PSD for moving orbits.
