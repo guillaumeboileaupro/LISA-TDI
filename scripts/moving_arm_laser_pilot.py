@@ -74,7 +74,7 @@ def rms(x):
     return float(np.sqrt(np.mean(np.asarray(x)**2)))
 
 
-def run(orbit_directory: Path, *, return_arrays=False):
+def run(orbit_directory: Path, *, return_arrays=False, native=False):
     started = time.perf_counter()
     model = GeometricDelays(tuple(read_esa_oem(
         orbit_directory/f"trajectory_out_mida-20deg_cw_sg-2nmss_may_launch_lisa{j+1}.oem",
@@ -142,6 +142,35 @@ def run(orbit_directory: Path, *, return_arrays=False):
         "runtime_s": time.perf_counter()-started,
         "peak_rss_kib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
     }
+    if native:
+        from lisa_tdi.native_retarded import michelson_xyz_native
+        durations = {}
+        native_errors = {}
+        for generation, observable, reference in (
+            (1, Measurement.FRACTIONAL_FREQUENCY, x1),
+            (2, Measurement.FRACTIONAL_FREQUENCY, x2),
+            (2, Measurement.PHASE, naive),
+        ):
+            key = f"tdi{generation}_{observable.value}"
+            cfg = dict(settings, generation=generation, observable=observable)
+            start = time.perf_counter()
+            a = michelson_xyz_native(links, **cfg, workers=1)
+            elapsed_one = time.perf_counter()-start
+            start = time.perf_counter()
+            b = michelson_xyz_native(links, **cfg, workers=4)
+            durations[key] = [elapsed_one, time.perf_counter()-start]
+            np.testing.assert_array_equal(a.valid, reference.valid)
+            np.testing.assert_array_equal(a.valid, b.valid)
+            np.testing.assert_array_equal(a.xyz.view(np.uint64), b.xyz.view(np.uint64))
+            error = float(np.max(np.abs(a.xyz[a.valid]-reference.xyz[a.valid])))
+            native_errors[key] = error
+            assert error < 1e-24
+            if generation == 2 and observable == Measurement.FRACTIONAL_FREQUENCY:
+                assert max(rms(a.xyz[mask,i]-oracle[:,i]) for i in range(3)) < 1e-24
+        row.update(native_workers=[1,4], native_call_seconds=durations,
+                   native_max_absolute_difference=native_errors,
+                   runtime_s=time.perf_counter()-started,
+                   peak_rss_kib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
     # Numerical consistency and discriminating controls, not physical
     # mission-level acceptance. A residual may be below numerical precision.
     assert mask.sum()>N-512
@@ -156,4 +185,6 @@ def run(orbit_directory: Path, *, return_arrays=False):
 if __name__=="__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("orbit_directory",type=Path)
-    print(json.dumps(run(parser.parse_args().orbit_directory),indent=2))
+    parser.add_argument("--native",action="store_true")
+    args=parser.parse_args()
+    print(json.dumps(run(args.orbit_directory,native=args.native),indent=2))
