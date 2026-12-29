@@ -27,6 +27,7 @@ fn lisa_tdi_native(module: &Bound<'_,PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(isotropic_covariance,module)?)?;
     module.add_function(wrap_pyfunction!(sampled_michelson,module)?)?;
     module.add_function(wrap_pyfunction!(sampled_michelson_tap_plan,module)?)?;
+    module.add_function(wrap_pyfunction!(sampled_secondary_tap_plan,module)?)?;
     module.add_class::<broadband::NativeConstellation>()?;
     module.add_class::<broadband::NativeSampledStrain>()?;
     module.add_class::<broadband::NativeFrozenSkyTransfer>()?;
@@ -54,14 +55,32 @@ fn sampled_michelson_tap_plan<'py>(py:Python<'py>,times:Vec<f64>,
     delays:Vec<[f64;6]>,rates:Vec<[f64;6]>,start_s:f64,cadence_s:f64,count:usize,
     generation:usize,fractional_frequency:bool,aet:bool,degree:usize,max_working_bytes:usize,
     max_tap_terms:usize)->PyResult<(usize,usize,Bound<'py,PyBytes>)>{
-    use lisa_tdi_kernels::retarded::{DelayTable,SampleGrid,Observable,sampled_michelson_taps};
+    pack_tap_plan(py,times,delays,rates,start_s,cadence_s,count,generation,
+        fractional_frequency,aet,degree,max_working_bytes,max_tap_terms,false)
+}
+
+#[pyfunction]
+fn sampled_secondary_tap_plan<'py>(py:Python<'py>,times:Vec<f64>,
+    delays:Vec<[f64;6]>,rates:Vec<[f64;6]>,start_s:f64,cadence_s:f64,count:usize,
+    generation:usize,fractional_frequency:bool,aet:bool,degree:usize,max_working_bytes:usize,
+    max_tap_terms:usize)->PyResult<(usize,usize,Bound<'py,PyBytes>)>{
+    pack_tap_plan(py,times,delays,rates,start_s,cadence_s,count,generation,
+        fractional_frequency,aet,degree,max_working_bytes,max_tap_terms,true)
+}
+
+fn pack_tap_plan<'py>(py:Python<'py>,times:Vec<f64>,delays:Vec<[f64;6]>,
+    rates:Vec<[f64;6]>,start_s:f64,cadence_s:f64,count:usize,generation:usize,
+    fractional_frequency:bool,aet:bool,degree:usize,max_working_bytes:usize,
+    max_tap_terms:usize,secondary:bool)->PyResult<(usize,usize,Bound<'py,PyBytes>)>{
+    use lisa_tdi_kernels::retarded::{DelayTable,SampleGrid,Observable,sampled_michelson_taps,sampled_secondary_taps};
     use lisa_tdi_kernels::Error;
     // Charge both the native output and the simultaneous immutable packed copy.
     let plan=py.allow_threads(move ||{
         let table=DelayTable::new(&times,&delays,&rates)?;
         let observable=if fractional_frequency{Observable::FractionalFrequency}else{Observable::Phase};
-        let mut plan=sampled_michelson_taps(&table,SampleGrid{start_s,cadence_s,generation,observable,
-            degree,workers:1},count,max_working_bytes/2,max_tap_terms)?;
+        let grid=SampleGrid{start_s,cadence_s,generation,observable,degree,workers:1};
+        let mut plan=if secondary{sampled_secondary_taps(&table,grid,count,max_working_bytes/2,max_tap_terms)?}
+            else{sampled_michelson_taps(&table,grid,count,max_working_bytes/2,max_tap_terms)?};
         if aet{plan.to_aet()?;}
         Ok::<_,Error>(plan)
     }).map_err(|e|match e{
