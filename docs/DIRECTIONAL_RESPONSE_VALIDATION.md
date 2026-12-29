@@ -159,3 +159,28 @@ The [manual ESA workflow, run 52419218952](https://github.com/guillaumeboileaupr
 | Whole pilot peak RSS | 69,596 KiB |
 
 The native call durations include Python geometry preparation, binding and AET basis conversion. The whole-pilot RSS is not Rust-only. These are single-run bounded observations, not a statistically controlled speedup or memory-scaling benchmark. Retarded geometry, sampled broadband, GPU and distributed kernels remain unqualified as native implementations. Reproduce with the manual workflow or install the pinned native package and run `OPENBLAS_NUM_THREADS=1 python scripts/directional_response_pilot.py /path/to/esa-orbits --native`.
+
+## Independent Rust geometric orbit and broadband response
+
+[Manual CReMA 2.0 workflow 52473195452](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52473195452), commit `f3110f4cce366ac7b86629727749513f18cc655d`, passed all steps, including the independent DDPC/PyTDI comparison of the reference response. Rust owns the degree-seven confluent Hermite ephemeris interpolant, implicit retarded light-cone solve, delay derivative, sampled cubic strain and noncommutative TDI delay chains. Python loads the checked OEM source and supplies strain samples; it no longer evaluates native broadband paths. Native geometry and waveform holders expose explicit support validity and retain the reference implementation.
+
+| Metric | Measurement |
+| --- | ---: |
+| Six-link maximum geometric position difference | 1.526e-5 m |
+| Maximum velocity difference | 7.276e-12 m/s |
+| Maximum retarded delay difference | 4.974e-14 s |
+| Maximum delay-rate difference | 3.698e-20 |
+| Maximum relative broadband XYZ RMS vs Python across all three strain cadences | 3.764e-14 |
+| Native broadband call, one worker (range over three cadences) | 0.01402-0.01433 s |
+| Native broadband call, four workers | 0.00445-0.00546 s |
+| Full directional pilot peak RSS (all implementations) | 73,240 KiB |
+
+Four orbital epochs and six links are checked against the reference
+geometry. The 32-mode TDI-2 broadband fixture checks native/Python
+parity at 1, 0.5 and 0.25 s strain cadence, separately from interpolation
+error against analytic harmonic response. One/four-worker output is
+bitwise identical. This is a geometric heliocentric comparison, not
+an independent relativistic SSB orbit validation, fully native angular
+geometry, stochastic injection, dense scaling or GPU qualification.
+These timings are bounded single-run measurements, not general HPC
+speedup claims.
