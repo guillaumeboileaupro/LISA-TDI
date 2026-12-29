@@ -71,6 +71,38 @@ def run(directory, native=False):
     expected=sum((xyz_response(t,x,geometry=model,frame=frame,generation=2)@h).real
                  for x,h in zip(f,a))
     broadband=[]
+    if native:
+        from lisa_tdi.native_broadband import NativeGeometry, NativeStrain, xyz_strain_response_native
+        from lisa_tdi.optical_links import LINKS
+        started=time.perf_counter()
+        native_geometry=NativeGeometry.from_esa_oem(
+            [directory/f"trajectory_out_mida-20deg_cw_sg-2nmss_may_launch_lisa{j+1}.oem"
+             for j in range(3)],epoch_tcb=EPOCH,expected_sha256=HASHES)
+        build_seconds=time.perf_counter()-started
+        # Compare states and all six light cones across the orbital epochs.
+        probes=np.concatenate([epoch+np.arange(0.,512.,31.7) for epoch in epochs])
+        position_error=velocity_error=delay_error=rate_error=0.
+        for spacecraft in (1,2,3):
+            p,v=native_geometry.state(spacecraft,probes)
+            rp,rv=model.spacecraft[spacecraft-1].state(probes)
+            position_error=max(position_error,float(np.max(np.abs(p-rp))))
+            velocity_error=max(velocity_error,float(np.max(np.abs(v-rv))))
+        for link in LINKS:
+            a0,b0=native_geometry.at(link,probes)
+            a1,b1=model.at(link,probes)
+            delay_error=max(delay_error,float(np.max(np.abs(a0-a1))))
+            rate_error=max(rate_error,float(np.max(np.abs(b0-b1))))
+        assert position_error<2e-3
+        assert velocity_error<2e-6
+        assert delay_error<2e-11
+        assert rate_error<2e-13
+        native_metrics.update(native_orbit_build_s=build_seconds,
+            native_orbit_max_position_error_m=position_error,
+            native_orbit_max_velocity_error_m_s=velocity_error,
+            native_orbit_max_delay_error_s=delay_error,
+            native_orbit_max_rate_error=rate_error)
+        native_broadband=[]
+        native_durations=[]
     for dt in (1.,.5,.25):
         q=np.arange(-800.,1100.+dt,dt)
         phase=np.exp(2j*np.pi*q[:,None]*f)
@@ -80,6 +112,27 @@ def run(directory, native=False):
         assert y.valid.all()
         broadband.append((np.linalg.norm(y.values-expected,axis=0)/
                           np.linalg.norm(expected,axis=0)).tolist())
+        if native:
+            strain_native=NativeStrain((phase@a).real,start_s=q[0],cadence_s=dt,
+                derivatives=(phase@(2j*np.pi*f[:,None]*a)).real)
+            results=[]
+            elapsed=[]
+            for workers in (1,4):
+                begun=time.perf_counter()
+                result=xyz_strain_response_native(t,geometry=native_geometry,frame=frame,
+                    strain=strain_native,generation=2,workers=workers)
+                elapsed.append(time.perf_counter()-begun)
+                results.append(result)
+            np.testing.assert_array_equal(results[0].valid,y.valid)
+            np.testing.assert_array_equal(results[0].valid,results[1].valid)
+            np.testing.assert_array_equal(results[0].values.view(np.uint64),results[1].values.view(np.uint64))
+            relative=np.linalg.norm(results[0].values-y.values,axis=0)/np.linalg.norm(y.values,axis=0)
+            assert max(relative)<2e-9
+            native_broadband.append(relative.tolist())
+            native_durations.append(elapsed)
+    if native:
+        native_metrics.update(native_broadband_relative_rms_xyz=native_broadband,
+                              native_broadband_call_s=native_durations)
     assert max(broadband[-1])<1e-5
     return dict(source_sha256=list(HASHES),epoch_tcb=EPOCH,epochs_days=(epochs/86400).tolist(),
                 frequencies_hz=frequencies.tolist(),quadrature_mu=[12,24,48],

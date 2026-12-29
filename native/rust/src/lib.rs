@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Native, CPU-parallel angular response on already-solved retarded geometry.
-// No Python dependency; no FFT, global stationary approximation or orbit solver.
+//! Native CPU-parallel LISA response, retarded delay and geometric orbit kernels.
+// No Python dependency, no FFT or global stationary approximation.
 use std::f64::consts::PI;
 use std::thread;
 
@@ -171,3 +171,6 @@ mod tests {
 }
 
 pub mod retarded;
+
+pub mod orbit;
+pub mod broadband;

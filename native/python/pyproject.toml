@@ -6,6 +6,6 @@ name = "lisa-tdi-native"
 version = "0.1.0"
 requires-python = ">=3.10,<3.14"
 license = {text = "GPL-3.0-only"}
-description = "Native Rust angular response for LISA TDI"
+description = "Native Rust geometric orbit and response kernels for LISA TDI"
 [tool.maturin]
 module-name = "lisa_tdi_native"
