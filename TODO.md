@@ -93,4 +93,6 @@ TDI-05 open.
 
 Evidence: [ESA CReMA 2.0 run 52473195452](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52473195452) and [directional qualification](docs/DIRECTIONAL_RESPONSE_VALIDATION.md). Geometric native parity only; full relativistic and astrophysical qualification remains open.
 
-- [ ] **TDI-04.1d / LISA-Noise LN-04.3**: Requalify the static and CReMA moving secondary-noise experiments using the pinned standalone Rust LISA-Noise kernel and unchanged seeded primitive draws. Compare native/reference driver PSDs, frozen CSDs and same-seed AET time series/empirical CSD; keep the noise and geometry models separately identified. Record both ordinary CI and the pinned ESA workflow results.
+- [x] **TDI-04.1d / LISA-Noise LN-04.3**: Requalify the static and CReMA moving secondary-noise experiments using the pinned standalone Rust LISA-Noise kernel and unchanged seeded primitive draws. Compare native/reference driver PSDs, frozen CSDs and same-seed AET time series/empirical CSD; keep the noise and geometry models separately identified. Record both ordinary CI and the pinned ESA workflow results.
+
+Evidence: [normal CI 52479094650](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52479094650) and [ESA reference 52479094671](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52479094671) passed. Same-seed AET maximum relative RMS discrepancy 5.004e-16; empirical CSD maximum auto-scaled L2 difference 3.017e-16. This is native secondary spectral integration, not the full instrument or SGWB qualification.
