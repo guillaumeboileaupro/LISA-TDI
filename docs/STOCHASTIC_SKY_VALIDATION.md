@@ -62,7 +62,40 @@ python -m pip install -r requirements-pilot.txt -e ".[spectral]" ./native/python
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python scripts/stochastic_sky_pilot.py /path/to/esa/oem
 ```
 
-Measured evidence is recorded only after CI passes. The scope excludes
+The bounded qualification below passed CI. The scope excludes
 full relativistic geometry, velocity-dependent physical GW corrections,
 quadrature/long-duration convergence, measured instrument calibration,
 noise/foreground mixtures and inference.
+
+## Measured evidence - 2026-12-29
+
+[Repository checks 52485596910](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52485596910)
+and [ESA run 52485596963](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52485596963)
+passed on commit `42b4333a225acb1841fcc222ce7ded04729a258a`.
+The ESA pilot used CReMA 2.0 MIDA -20 deg heliocentric Euclidean
+geometry, epoch 2038-01-01T00:00:00 TCB, TDI-2; root seed 20261229,
+NumPy 2.3.5, 32 sky nodes, 135 active latent bins. The latent record
+starts at -900 s; actual positive grid band is 0.00439453125 to
+0.06982421875 Hz. Conservative retarded support is [-575.84205699,
+1011.09203455] s.
+
+| Comparison | Realizations | Max auto-scaled error | RMS auto-scaled error | Integrated trace ratio |
+| --- | ---: | ---: | ---: | ---: |
+| Frozen grid vs quadrature | 256 | 0.228382 | 0.0631422 | 1.00760038 |
+| Frozen short-window vs exact expectation | 48 | 0.379456 | 0.148944 | 1.00184987 |
+| Moving short-window vs frozen expectation | 48 | 0.379190 | 0.148950 | 1.00189906 |
+| Paired moving vs frozen short-window | 48 | 0.00282710 | 0.000907781 | 1.00004910 |
+
+The paired maximum relative time-series RMS errors for A/E/T were
+0.00284515, 0.00268947 and 0.01060507, respectively. Frozen ensemble
+IDs 0-255 and moving IDs 0-47 share their matching latent draws, not
+independent frozen/moving sets. The empirical ensemble errors are not
+deterministic response-kernel tolerances.
+
+The native geometry and frozen transfer caches used 985,088 and
+414,720 bytes, respectively; the whole pilot ran in 6.571 s with peak
+RSS 68,208 KiB. These are single-run process-level measurements,
+not scaling or GPU qualification. See the ESA job log for the full
+input and PSD/sky digest manifest. No globally stationary moving-arm
+PSD, long-duration/sky convergence or astrophysical foreground
+separation is established by this pilot.
