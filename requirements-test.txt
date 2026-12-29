@@ -1,2 +1,3 @@
 numpy==2.3.5
 gw-core[spectral] @ git+https://github.com/guillaumeboileaupro/GW-Core.git@5e3325b52edd239f0c63e9d7eff1084967fcc405
+gw-constants @ git+https://github.com/guillaumeboileaupro/GW-Constants.git@9fe32be3d39e883388903c8738179a75d7972c1c

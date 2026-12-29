@@ -16,7 +16,9 @@ symmetric_noise_psd projects normalized position and integrated acceleration ter
 
 ## Technology
 
-Python; optional Rust and C++ numerical kernels. Linux is the target platform. Releases are distributed through GitHub Releases and applicable Python and Conda package channels.
+Rust-first production on Linux; independent C++20 scientific and CUDA/ROCm backends where justified. Python is a reference, notebook/CLI interface or framework-specific adapter, not the sole production engine. PyO3 binds Rust and pybind11 binds C++; common versioned data contracts, parallel CPU and distributed Slurm/HTCondor task design are required from the start. No unconditional CUDA dependency or silent backend fallback.
+
+Port retarded geometry, TDI path evaluation and angular/broadband kernels to Rust first; use independent C++/GPU kernels for accelerator workloads. Preserve Python reference and explicit native bindings; compare complex XYZ/AET, support masks and near-null errors.
 
 ## Dependencies
 
@@ -72,3 +74,7 @@ XYZ covariance response to isotropic total one-sided strain PSD.
 See [external and broadband qualification](docs/DIRECTIONAL_RESPONSE_VALIDATION.md).
 Stochastic sky realizations, anisotropic maps, relativistic corrections
 and global nonstationary covariance remain open.
+
+### Rust CPU angular response
+
+Build the independent native crate with `cargo test --manifest-path native/rust/Cargo.toml`, then install the explicit PyO3 extension with `python -m pip install ./native/python`. Call `lisa_tdi.native_sky.isotropic_xyz_response_native(..., workers=4)` for the native angular kernel. Python prepares retarded geometry only; the Rust kernel streams sky terms and computes the entire complex covariance. The independent Python implementation remains an oracle, not the intended production hot path.

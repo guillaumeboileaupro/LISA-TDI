@@ -16,7 +16,7 @@ import numpy as np
 from .optical_links import LINKS
 from .retarded import TabulatedDelays
 
-C_M_S = 299792458.
+from gw_constants import C_M_S
 
 
 class HermiteOrbit:
