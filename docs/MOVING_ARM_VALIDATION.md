@@ -88,3 +88,32 @@ The [ESA manual pilot 52422371296](https://github.com/guillaumeboileaupro/LISA-T
 | Unweighted laser negative control | 2.08e-28 | 0.09555 s | 0.04437 s |
 
 The TDI-2 residual was checked against the exact geometric path oracle, and the absolute RMS acceptance of 1e-24 was met. The negative control is the same fractional-frequency input without Doppler weights, not a calibrated phase observation. Timings include Python conversion and bindings, not the orbit solver. Overall laser pilot 4.626 s and 77,700 KiB peak RSS (includes Python and native runs). Single run, not a statistical scaling benchmark. Still open: full native light-cone/orbit solver, broadband, genuine calibrated phase inputs on ESA (synthetic phase is tested), realistic multi-noise observations, GPU and distributed execution.
+
+## Native LISA-Noise integration
+
+The static and moving secondary pilots now consume LISA-Noise commit
+`99b5376fe53b657342caad0f7d3f0cd4cff3e9b2` and its matching PyO3 package,
+both pinned in requirements-pilot.txt. The geometry and TDI measurement
+operators in these pilots remain unchanged. The native secondary model
+has separate standalone/extension evidence in
+[LISA-Noise run 52478312982](https://github.com/guillaumeboileaupro/LISA-Noise/actions/runs/52478312982).
+
+The static pilot compares native and independent Python link CSDs before
+sampling. Do not expect identical individual draws from equal degenerate
+covariance matrices with independent eigensolver factorizations; compare
+ensemble/model consistency instead. The moving pilot has explicit
+independent TM/OMS drivers and can therefore use exactly the same random
+standard-normal variables. Compare the two backend runs with:
+
+```bash
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python scripts/secondary_noise_pilot.py --noise-workers 4
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python scripts/moving_arm_secondary_pilot.py /path/to/esa/oem --noise-workers 4 --compare-noise-reference
+```
+
+The acceptance thresholds are 2e-14 relative on driver PSDs,
+3e-14 scaled by the local covariance maximum for frozen link CSDs,
+1e-11 relative time-series RMS per AET channel, and 3e-11 for empirical
+CSD L2 errors normalized by the geometric mean of the auto-spectrum
+norms. Explicit `--noise-backend python` retains the independent
+reference. Evidence from the pinned ESA workflow is required before
+closing the integration checkpoint.

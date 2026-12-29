@@ -105,3 +105,18 @@ Port retarded geometry, TDI path evaluation and angular/broadband kernels to Rus
 4. Measure parallel scaling, memory, deterministic CPU behavior and supported GPU/HPC execution through GW-Compute; preserve Linux-only qualification.
 
 Python-only implementation is not production completion.
+
+### Native secondary-noise integration acceptance (TDI-04.1d)
+
+- Pin the qualified LISA-Noise native binding and Python package to the same
+  revision. Do not mix link order, observables or noise conventions.
+- Re-run the stationary equal-arm 32-realization consistency experiment with
+  native link covariance against the independent formula. Compare model
+  covariance rather than individual Gaussian draws across eigenfactorizations.
+- Re-run the CReMA moving-arm experiment twice with the same primitive
+  standard normal variables, orbit and interpolation. Compare AET time series
+  per channel and empirical auto/cross spectra with auto-scaled L2 errors.
+- Preserve the frozen-time vs moving distinction, the laser negative/control
+  model and the existing scientific acceptance limits. This integrates the
+  native secondary spectral kernel; it does not qualify a full instrument,
+  new noise physics, or broadband isotropic GW injection.

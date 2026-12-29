@@ -48,3 +48,8 @@ Rust-first production on Linux; independent C++20 scientific and CUDA/ROCm backe
 Port retarded geometry, TDI path evaluation and angular/broadband kernels to Rust first; use independent C++/GPU kernels for accelerator workloads. Preserve Python reference and explicit native bindings; compare complex XYZ/AET, support masks and near-null errors.
 
 Use a pinned GW-Constants catalog for production physical literals; do not replace independent reference tests, versioned historical inputs or adjustable model parameters. New numerical production work must include a native path and independent equivalence, resource and deployment checks. Existing Python implementations remain references until corresponding native gates pass.
+
+The static and moving-arm secondary-noise pilots must use the matching
+pinned LISA-Noise Python and native packages in requirements-pilot.txt.
+Retain the same seed, geometry, band and calibration for backend comparisons;
+run the pinned ESA workflow on changes to this integration.
