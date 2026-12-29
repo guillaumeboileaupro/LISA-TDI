@@ -85,3 +85,17 @@ The smaller independent dense matrix remains a qualification oracle and is
 not the production scaling strategy. Longer observations, channel null
 precision beyond the measured band, full noise topology, exact spectral-mode
 projection or an explicitly qualified resampling strategy remain open.
+
+### Recorded ESA results
+
+[Normal CI 52615520437](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52615520437) passed 12 Rust and 61 integration tests. [ESA CI 52615520415](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52615520415) passed all existing reference checks and the new four-epoch pilot. The [full machine-readable measurements](results/finite-secondary-covariance-crema.json) preserve per-epoch and per-channel errors.
+
+| Maximum over four epochs | Degree 15 | Degree 31 |
+|---|---:|---:|
+| Native vs. independent discrete covariance (scaled) | 2.39e-15 | 2.26e-15 |
+| Low-band covariance vs. continuous oracle (<=16 mHz, scaled) | 9.58e-10 | 2.43e-12 |
+| Full-band covariance vs. continuous oracle (1..80 mHz, scaled) | 0.44535 | 0.39618 |
+| Native compile + covariance time (s, bounded fixture) | 0.0256 | 0.0504 |
+| Native plan + lag + result numeric buffers (bytes) | 171648 | 263808 |
+
+Across both degrees, maximum NLL absolute difference was 6.83e-13; maximum composed light-time and Jacobian differences were 9.31e-13 s and 8.32e-14. The complete reference pilot took 11.91 s with peak process RSS 104860 KiB (includes NumPy reference, not a pure native memory measurement). The largest 2048-to-4096-node continuous quadrature difference was 6.50e-7 (scaled). This is separate from the native/discrete comparison and from the physical interpolation error. The large full-band discrepancy explicitly blocks using this sampled response as a broadband continuous covariance model; TDI-04.1f.2b remains open.

@@ -1,0 +1,284 @@
+{
+  "qualification_source": {
+    "repository": "guillaumeboileaupro/LISA-TDI",
+    "commit": "91a7de7c2a6475c4a0c5c12be8e9b4885bceeb0b",
+    "normal_ci": 52615520437,
+    "esa_ci": 52615520415,
+    "runner": "ubuntu-latest"
+  },
+  "model": "reduced independent OMS/TM, illustrative Hartwig levels, ESA CReMA 2.0",
+  "band_hz": [
+    0.001,
+    0.08
+  ],
+  "sample_rate_hz": 0.16,
+  "segment_samples": 8,
+  "overlap_samples": 4,
+  "quadrature_midpoints": 4096,
+  "probe_hz": [
+    0.001,
+    0.003,
+    0.008,
+    0.016
+  ],
+  "epochs": [
+    {
+      "day": 0,
+      "composed_delay_max_abs_s": 1.1368683772161603e-13,
+      "composed_jacobian_max_abs": 8.659739592076221e-15,
+      "continuum_geometry_covariance_error": 1.5628064912739952e-14,
+      "continuum_quadrature_error": 6.49545865355975e-7,
+      "coordinates": 36,
+      "interpolation": [
+        {
+          "degree": 15,
+          "prehistory": 18,
+          "lookahead": 6,
+          "latent_samples": 40,
+          "numeric_bytes": 171648,
+          "native_compile_and_covariance_s": 0.02550247300000308,
+          "native_dense_covariance_error": 1.5675740973488306e-15,
+          "real_joint_nll_error": 2.2737367544323206e-13,
+          "low_band_discrete_vs_continuous_error": 9.574408443567735e-10,
+          "full_band_discrete_vs_continuous_error": 0.4404007975443348,
+          "max_relative_diagonal_difference_by_channel": {
+            "A": 0.4196324844804338,
+            "E": 0.4404007975443347,
+            "T": 0.3199138377168419
+          },
+          "low_band_complex_error_by_channel": [
+            6.467169337110425e-9,
+            6.865095067309085e-9,
+            1.806580863275166e-9
+          ],
+          "low_band_scaled_error_by_channel": [
+            1.0049039436637154e-9,
+            9.871354684830923e-10,
+            1.2983599043745875e-9
+          ]
+        },
+        {
+          "degree": 31,
+          "prehistory": 26,
+          "lookahead": 14,
+          "latent_samples": 56,
+          "numeric_bytes": 263808,
+          "native_compile_and_covariance_s": 0.04991329300000302,
+          "native_dense_covariance_error": 1.7002359428559444e-15,
+          "real_joint_nll_error": 2.2737367544323206e-13,
+          "low_band_discrete_vs_continuous_error": 1.5171266762988122e-13,
+          "full_band_discrete_vs_continuous_error": 0.39199345910416894,
+          "max_relative_diagonal_difference_by_channel": {
+            "A": 0.37237256375021266,
+            "E": 0.39199345910416883,
+            "T": 0.26130121494310676
+          },
+          "low_band_complex_error_by_channel": [
+            3.612441214001771e-14,
+            3.695708830155148e-14,
+            2.6434034854762516e-14
+          ],
+          "low_band_scaled_error_by_channel": [
+            5.613207622959348e-15,
+            5.314078292672903e-15,
+            1.8997705369270508e-14
+          ]
+        }
+      ]
+    },
+    {
+      "day": 91,
+      "composed_delay_max_abs_s": 2.913225216616411e-13,
+      "composed_jacobian_max_abs": 2.531308496145357e-14,
+      "continuum_geometry_covariance_error": 2.8331907694894434e-14,
+      "continuum_quadrature_error": 6.31063908788811e-7,
+      "coordinates": 36,
+      "interpolation": [
+        {
+          "degree": 15,
+          "prehistory": 18,
+          "lookahead": 6,
+          "latent_samples": 40,
+          "numeric_bytes": 171648,
+          "native_compile_and_covariance_s": 0.023676367999996728,
+          "native_dense_covariance_error": 1.9203825383724452e-15,
+          "real_joint_nll_error": 2.2737367544323206e-13,
+          "low_band_discrete_vs_continuous_error": 9.084426725850617e-10,
+          "full_band_discrete_vs_continuous_error": 0.43801558448057054,
+          "max_relative_diagonal_difference_by_channel": {
+            "A": 0.4279220544914142,
+            "E": 0.43801558448057054,
+            "T": 0.3374290330670867
+          },
+          "low_band_complex_error_by_channel": [
+            6.500953400601015e-9,
+            6.939692553892127e-9,
+            1.7655016294032835e-9
+          ],
+          "low_band_scaled_error_by_channel": [
+            1.0077879286537273e-9,
+            9.921316375233127e-10,
+            1.2588768138850551e-9
+          ]
+        },
+        {
+          "degree": 31,
+          "prehistory": 26,
+          "lookahead": 14,
+          "latent_samples": 56,
+          "numeric_bytes": 263808,
+          "native_compile_and_covariance_s": 0.05032316199999798,
+          "native_dense_covariance_error": 1.9922922358516427e-15,
+          "real_joint_nll_error": 6.821210263296962e-13,
+          "low_band_discrete_vs_continuous_error": 5.306344251322643e-13,
+          "full_band_discrete_vs_continuous_error": 0.39013595855070715,
+          "max_relative_diagonal_difference_by_channel": {
+            "A": 0.3790859433687045,
+            "E": 0.39013595855070715,
+            "T": 0.2777252933122589
+          },
+          "low_band_complex_error_by_channel": [
+            7.544533843251008e-14,
+            9.058454916189704e-14,
+            7.973380298833557e-14
+          ],
+          "low_band_scaled_error_by_channel": [
+            1.1695653954149175e-14,
+            1.2950400381051367e-14,
+            5.68535503979229e-14
+          ]
+        }
+      ]
+    },
+    {
+      "day": 182,
+      "composed_delay_max_abs_s": 3.552713678800501e-13,
+      "composed_jacobian_max_abs": 3.6193270602780103e-14,
+      "continuum_geometry_covariance_error": 4.13665931845105e-14,
+      "continuum_quadrature_error": 6.277785097462047e-7,
+      "coordinates": 36,
+      "interpolation": [
+        {
+          "degree": 15,
+          "prehistory": 18,
+          "lookahead": 6,
+          "latent_samples": 40,
+          "numeric_bytes": 171648,
+          "native_compile_and_covariance_s": 0.023658574999998905,
+          "native_dense_covariance_error": 2.389208536997707e-15,
+          "real_joint_nll_error": 2.2737367544323206e-13,
+          "low_band_discrete_vs_continuous_error": 9.296838833281901e-10,
+          "full_band_discrete_vs_continuous_error": 0.44534994777819875,
+          "max_relative_diagonal_difference_by_channel": {
+            "A": 0.4180697063643777,
+            "E": 0.4453499477781988,
+            "T": 0.32990165058331977
+          },
+          "low_band_complex_error_by_channel": [
+            6.496136258876435e-9,
+            6.873794736175066e-9,
+            1.8130437992685066e-9
+          ],
+          "low_band_scaled_error_by_channel": [
+            1.0070364777427272e-9,
+            9.891161619757437e-10,
+            1.288463706820337e-9
+          ]
+        },
+        {
+          "degree": 31,
+          "prehistory": 26,
+          "lookahead": 14,
+          "latent_samples": 56,
+          "numeric_bytes": 263808,
+          "native_compile_and_covariance_s": 0.04984670199999641,
+          "native_dense_covariance_error": 2.264161382683603e-15,
+          "real_joint_nll_error": 2.2737367544323206e-13,
+          "low_band_discrete_vs_continuous_error": 9.095898249533199e-13,
+          "full_band_discrete_vs_continuous_error": 0.39618125070490373,
+          "max_relative_diagonal_difference_by_channel": {
+            "A": 0.37092432383850416,
+            "E": 0.39618125070490373,
+            "T": 0.27068631099153073
+          },
+          "low_band_complex_error_by_channel": [
+            1.1396751644422177e-13,
+            1.0836140721776716e-13,
+            9.753863086718107e-14
+          ],
+          "low_band_scaled_error_by_channel": [
+            1.7667339748339246e-14,
+            1.5592845484526372e-14,
+            6.931712622497796e-14
+          ]
+        }
+      ]
+    },
+    {
+      "day": 273,
+      "composed_delay_max_abs_s": 9.308109838457312e-13,
+      "composed_jacobian_max_abs": 8.315570454442422e-14,
+      "continuum_geometry_covariance_error": 7.962496529612525e-14,
+      "continuum_quadrature_error": 6.34192594373751e-7,
+      "coordinates": 36,
+      "interpolation": [
+        {
+          "degree": 15,
+          "prehistory": 18,
+          "lookahead": 6,
+          "latent_samples": 40,
+          "numeric_bytes": 171648,
+          "native_compile_and_covariance_s": 0.02376159800000721,
+          "native_dense_covariance_error": 1.7952037838560016e-15,
+          "real_joint_nll_error": 4.547473508864641e-13,
+          "low_band_discrete_vs_continuous_error": 8.885538387321009e-10,
+          "full_band_discrete_vs_continuous_error": 0.4438215558121537,
+          "max_relative_diagonal_difference_by_channel": {
+            "A": 0.4284163424746129,
+            "E": 0.44382155581215377,
+            "T": 0.3446114664542361
+          },
+          "low_band_complex_error_by_channel": [
+            6.499388697759915e-9,
+            6.9171278830645906e-9,
+            1.6816299855806849e-9
+          ],
+          "low_band_scaled_error_by_channel": [
+            1.0085349709424588e-9,
+            9.914048836910552e-10,
+            1.2095854622078327e-9
+          ]
+        },
+        {
+          "degree": 31,
+          "prehistory": 26,
+          "lookahead": 14,
+          "latent_samples": 56,
+          "numeric_bytes": 263808,
+          "native_compile_and_covariance_s": 0.049750579999994216,
+          "native_dense_covariance_error": 2.1314985098488368e-15,
+          "real_joint_nll_error": 2.2737367544323206e-13,
+          "low_band_discrete_vs_continuous_error": 2.4346955454563183e-12,
+          "full_band_discrete_vs_continuous_error": 0.39535910005007396,
+          "max_relative_diagonal_difference_by_channel": {
+            "A": 0.380007672816832,
+            "E": 0.395359100050074,
+            "T": 0.28455984663458056
+          },
+          "low_band_complex_error_by_channel": [
+            2.8368220509357694e-13,
+            2.5691012835839134e-13,
+            2.205168584899421e-13
+          ],
+          "low_band_scaled_error_by_channel": [
+            4.402005138876398e-14,
+            3.6821923814333314e-14,
+            1.5861633563168757e-13
+          ]
+        }
+      ]
+    }
+  ],
+  "elapsed_s": 11.914748837000005,
+  "peak_rss_kib": 104860
+}
