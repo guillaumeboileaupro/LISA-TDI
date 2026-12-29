@@ -29,14 +29,15 @@ jobs:
             curl --fail --location --max-time 60 --max-filesize 1048576 "$base/$file" --output "$RUNNER_TEMP/esa-orbits/$file"
           done
       - name: Check retarded laser cancellation
-        run: python scripts/moving_arm_laser_pilot.py "$RUNNER_TEMP/esa-orbits"
+        run: |
+          python -m pip install ./native/python
+          python scripts/moving_arm_laser_pilot.py "$RUNNER_TEMP/esa-orbits" --native
       - name: Check moving secondary noise and spectral closure
         run: python scripts/moving_arm_secondary_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Check directional signal and mixed complex CSD
         run: python scripts/moving_arm_signal_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Check broadband and full isotropic response
         run: |
-          python -m pip install ./native/python
           python scripts/directional_response_pilot.py "$RUNNER_TEMP/esa-orbits" --native
       - name: Install independent response reference
         run: python -m pip install -r requirements-reference.txt

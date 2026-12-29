@@ -23,5 +23,21 @@ fn isotropic_covariance(py: Python<'_>, frequencies: Vec<f64>, terms: Vec<Term>,
 #[pymodule]
 fn lisa_tdi_native(module: &Bound<'_,PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(isotropic_covariance,module)?)?;
+    module.add_function(wrap_pyfunction!(sampled_michelson,module)?)?;
     Ok(())
+}
+
+#[pyfunction]
+#[pyo3(signature=(samples, times, delays, rates, start_s, cadence_s, generation, fractional_frequency, degree, workers))]
+fn sampled_michelson(py: Python<'_>, samples: Vec<[f64;6]>, times: Vec<f64>,
+                     delays: Vec<[f64;6]>, rates: Vec<[f64;6]>, start_s: f64,
+                     cadence_s: f64, generation: usize, fractional_frequency: bool,
+                     degree: usize, workers: usize) -> PyResult<(Vec<[f64;3]>,Vec<[bool;3]>)> {
+    use lisa_tdi_kernels::retarded::{DelayTable,SampleGrid,Observable,michelson_xyz};
+    let rows=py.allow_threads(move || {
+        let table=DelayTable::new(&times,&delays,&rates)?;
+        let observable=if fractional_frequency {Observable::FractionalFrequency} else {Observable::Phase};
+        michelson_xyz(&samples,&table,SampleGrid{start_s,cadence_s,generation,observable,degree,workers})
+    }).map_err(|e|PyValueError::new_err(format!("native retarded TDI: {e:?}")))?;
+    Ok(rows.into_iter().map(|r|(r.xyz,r.valid)).unzip())
 }
