@@ -187,6 +187,74 @@ class SpectralSecondaryBlock:
             "frequency_sha256","weight_sha256","response_sha256"))
 
 
+@dataclass(frozen=True, eq=False)
+class SpectralSecondaryBand:
+    """Covariance blocks of segments at most `bandwidth` apart.
+
+    Stored blocks are exact. Farther blocks are treated as zero by `factor`
+    and `nll`: a declared approximation, exact only for bandwidth equal to
+    segment_count-1. Its error must be checked for the chosen geometry,
+    band and record length. Too narrow a band is usually not positive
+    definite, and is rejected rather than repaired.
+
+    Row i of segment s covers segments s-bandwidth..s; columns before the
+    first segment are zero.
+    """
+    observation: TimeVaryingFourierContract
+    model_id: str
+    spectral_measure_id: str
+    latent_channels: tuple[str, ...]
+    frequency_count: int
+    frequency_sha256: str
+    weight_sha256: str
+    response_sha256: str
+    bandwidth: int
+    _covariance: bytes
+
+    @property
+    def rows_per_segment(self):
+        return self.observation.dimension//self.observation.geometry.sampling.segment_count
+
+    @property
+    def rows(self):
+        return np.frombuffer(self._covariance,dtype="<f8").reshape(self.observation.dimension,-1)
+
+    def block(self,left,right):
+        """Covariance of two segments, zero beyond the bandwidth."""
+        count=self.observation.geometry.sampling.segment_count
+        if any(type(v) is not int or not 0<=v<count for v in (left,right)):
+            raise ValueError("segment index outside the observation")
+        q=self.rows_per_segment
+        if left<right:
+            return self.block(right,left).T
+        k=self.bandwidth-(left-right)
+        return np.zeros((q,q)) if k<0 else self.rows[left*q:(left+1)*q,k*q:(k+1)*q]
+
+    def factor(self, *, max_working_bytes, max_terms):
+        """Strict Cholesky factor, reusable for any number of observations."""
+        from lisa_tdi_native import band_cholesky
+        return SpectralSecondaryBandFactor(self.observation,self.bandwidth,band_cholesky(
+            self._covariance,self.observation.geometry.sampling.segment_count,
+            self.rows_per_segment,self.bandwidth,_budget(max_working_bytes),_budget(max_terms)))
+
+
+@dataclass(frozen=True, eq=False)
+class SpectralSecondaryBandFactor:
+    """Lower factor of a SpectralSecondaryBand, in the same row layout."""
+    observation: TimeVaryingFourierContract
+    bandwidth: int
+    _factor: bytes
+
+    def nll(self, observed):
+        """Joint Gaussian NLL of all segments under the banded covariance."""
+        if not isinstance(observed, TimeVaryingFourierObservation) or observed.contract != self.observation:
+            raise ValueError("incompatible observation geometry, calibration or time grid")
+        from lisa_tdi_native import band_gaussian_nll
+        count=self.observation.geometry.sampling.segment_count
+        return band_gaussian_nll(observed.coefficients.astype("<f8").tobytes(),self._factor,
+                                 count,self.observation.dimension//count,self.bandwidth)
+
+
 def spectral_secondary_model(observation, delays, frequencies_hz, integrated_weights, *,
                              grid_zero_s, generation, model_id, spectral_measure_id,
                              max_working_bytes, max_terms):
@@ -321,8 +389,37 @@ def split_carrier_block(observation,delays,frequencies_hz,integrated_measure,*,c
         calibration=_split_options(calibration,primitive_channels))
 
 
+def spectral_covariance_band(observation,delays,frequencies_hz,integrated_measure,*,
+        primitive_channels,bandwidth,workers,grid_zero_s,generation,model_id,spectral_measure_id,
+        max_working_bytes,max_terms,calibration=None):
+    """Covariance blocks within a segment bandwidth, computed tile by tile.
+
+    Memory and work grow linearly with the number of segments. Without
+    calibration, primitives are the reduced SECONDARY_CHANNELS; otherwise
+    they follow split_carrier_model. The measure is real (frequency,
+    primitive) variances or a complex (frequency, primitive, mode) factor.
+    Results do not depend on workers. Frequency nodes only need to resolve
+    the time span of bandwidth+1 segments, not that of the whole record.
+    """
+    if calibration is None:
+        _primitive_order(primitive_channels)
+    else:
+        _split_options(calibration,primitive_channels)
+    if not isinstance(observation,TimeVaryingFourierContract):
+        raise ValueError("explicit global observation required")
+    if type(bandwidth) is not int or not 0<=bandwidth<observation.geometry.sampling.segment_count:
+        raise ValueError("bandwidth must be an integer below the segment count")
+    if type(workers) is not int or not 1<=workers<=256:
+        raise ValueError("explicit worker count in 1..256 required")
+    return _spectral_secondary(observation,delays,frequencies_hz,integrated_measure,
+        grid_zero_s=grid_zero_s,generation=generation,model_id=model_id,
+        spectral_measure_id=spectral_measure_id,max_working_bytes=max_working_bytes,
+        max_terms=max_terms,block=None,factor=np.ndim(integrated_measure)==3,
+        calibration=calibration,band=(bandwidth,workers))
+
+
 def _spectral_secondary(observation,delays,frequencies_hz,integrated_weights,*,
-        grid_zero_s,generation,model_id,spectral_measure_id,max_working_bytes,max_terms,block,factor=False,calibration=None):
+        grid_zero_s,generation,model_id,spectral_measure_id,max_working_bytes,max_terms,block,factor=False,calibration=None,band=None):
     channels=SECONDARY_CHANNELS if calibration is None else _split_channels(calibration)
     modulation=getattr(calibration,"modulation_ratios",())
     if (not isinstance(observation, TimeVaryingFourierContract) or
@@ -392,6 +489,14 @@ def _spectral_secondary(observation,delays,frequencies_hz,integrated_weights,*,
         s.overlap_samples,s.segment_count,s.window,s.detrend_mean,list(g.bins),f.tolist())
     identity=(observation,model_id,spectral_measure_id,channels,len(f),
               frequency_hash,weight_hash,digest.hexdigest())
+    if band is not None:
+        from lisa_tdi_native import covariance_band
+        drift=getattr(calibration,"drift",None)
+        raw=covariance_band(*args,w.shape[2] if factor else 0,packed if factor else w.tobytes(),
+            list(getattr(calibration,"clock_gains",())),list(getattr(calibration,"optical_ratios",())),
+            list(modulation),*band,budget-size,terms,
+            None if drift is None else (list(drift.clock_gain_rates),drift.reference_s,drift.tracked))
+        return SpectralSecondaryBand(*identity,band[0],raw)
     if calibration is not None:
         import lisa_tdi_native
         native=lisa_tdi_native.SPLIT_SIDEBAND_PRIMITIVES if modulation else lisa_tdi_native.SPLIT_CARRIER_PRIMITIVES

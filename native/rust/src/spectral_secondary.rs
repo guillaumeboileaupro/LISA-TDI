@@ -14,6 +14,9 @@ const DRIVERS:usize=12;
 #[derive(Clone,Copy)]
 struct Term{index:usize,offset_s:f64,weight:f64}
 
+#[inline(never)]
+fn sin_cos(x:f64)->(f64,f64){x.sin_cos()}
+
 // (cos, sin) of 2 pi f (index cadence), reduced modulo one cycle before
 // rounding: both product errors are recovered by fused multiply-add. The
 // result keeps binary64 accuracy however late the sample is in the record.
@@ -111,10 +114,15 @@ impl<'a,'b> Side<'a,'b>{
     fn project(&mut self,f:f64,aet:bool)->Result<Vec<f64>,Error>{
         let n=self.spec.drivers;
         self.response.fill(0.);
+        // Consecutive terms mostly share one retarded epoch.
+        let mut last=(f64::NAN,(0.,0.));
         for t in &self.paths{
-            let phase=-TAU*f*t.offset_s;
-            if !phase.is_finite(){return Err(Error::NonFinite);}
-            let (s,c)=phase.sin_cos();
+            if t.offset_s!=last.0{
+                let phase=-TAU*f*t.offset_s;
+                if !phase.is_finite(){return Err(Error::NonFinite);}
+                last=(t.offset_s,sin_cos(phase));
+            }
+            let (s,c)=last.1;
             self.response[t.index]+=t.weight*c;
             self.response[t.index+1]+=t.weight*s;
         }
@@ -165,9 +173,9 @@ impl Measure<'_>{
             _=>Err(Error::InvalidInput),
         }
     }
-    fn factor_bytes(&self,l:usize,r:usize,symmetric:bool)->Result<usize,Error>{
+    fn mode_bytes(&self,l:usize,r:usize,symmetric:bool,drivers:usize)->Result<usize,Error>{
         match self{
-            Self::Independent(_)=>Ok(0),
+            Self::Independent(_)=>mul(mul(add(l,if symmetric{0}else{r})?,drivers)?,16),
             Self::Factor{rank,..}=>mul(mul(add(l,if symmetric{0}else{r})?,*rank)?,16),
         }
     }
@@ -178,6 +186,16 @@ impl Measure<'_>{
                 let rows=add(l,if symmetric{0}else{r})?;
                 add(mul(mul(rows,*rank)?,mul(drivers,8)?)?,mul(cells,mul(*rank,4)?)?)
             }
+        }
+    }
+}
+
+// Contiguous (row, driver, re/im) responses scaled to unit-variance modes.
+fn scaled(spec:&SideSpec<'_>,projected:&[f64],norm:&[f64],out:&mut [f64]){
+    for (i,row) in out.chunks_exact_mut(2*norm.len()).enumerate(){
+        for (a,(z,&scale)) in row.chunks_exact_mut(2).zip(norm).enumerate(){
+            z[0]=projected[spec.index(i,a,0)]*scale;
+            z[1]=projected[spec.index(i,a,1)]*scale;
         }
     }
 }
@@ -274,7 +292,7 @@ pub fn covariance_modes(delays:&DelayTable<'_>,response:&LinkResponse,start_s:f6
     // Budget all numeric scratch before allocation; the two side buffers
     // are absent for an identical diagonal interval.
     let bytes=sum(&[l.bytes()?,if let Some(spec)=&r{spec.bytes()?}else{0},
-        mul(cells,16)?,mul(drivers,8)?,measure.factor_bytes(l.rows,rs.rows,symmetric)?])?;
+        mul(cells,16)?,mul(drivers,8)?,measure.mode_bytes(l.rows,rs.rows,symmetric,drivers)?])?;
     if bytes>max_working_bytes{return Err(Error::Allocation);}
     let prep=add(l.entries,if symmetric{0}else{rs.entries})?;
     let per_mode=sum(&[l.per_mode()?,if symmetric{0}else{rs.per_mode()?},measure.per_mode(l.rows,rs.rows,symmetric,cells,drivers)?])?;
@@ -284,17 +302,19 @@ pub fn covariance_modes(delays:&DelayTable<'_>,response:&LinkResponse,start_s:f6
     let mut result=zeros(cells)?;
     let mut correction=zeros(cells)?;
     let mut norm=zeros(drivers)?;
-    let (mut mixed_l,mut mixed_r)=match measure{
-        Measure::Independent(_)=>(Vec::new(),Vec::new()),
-        Measure::Factor{rank,..}=>(zeros(mul(mul(l.rows,rank)?,2)?)?,
-            if symmetric{Vec::new()}else{zeros(mul(mul(rs.rows,rank)?,2)?)?}),
-    };
+    let modes=match measure{Measure::Independent(_)=>drivers,Measure::Factor{rank,..}=>rank};
+    let mut mixed_l=zeros(mul(mul(l.rows,modes)?,2)?)?;
+    let mut mixed_r=if symmetric{Vec::new()}else{zeros(mul(mul(rs.rows,modes)?,2)?)?};
     for (node,&f) in frequencies.iter().enumerate(){
         let lp=ls.project(f,aet)?;
         let rp=match &mut right_side{Some(side)=>Some(side.project(f,aet)?),None=>None};
         let rp=rp.as_ref().unwrap_or(&lp);
         match measure{
-            Measure::Independent(w)=>for (v,x) in norm.iter_mut().zip(&w[node*drivers..]){*v=x.sqrt();},
+            Measure::Independent(w)=>{
+                for (v,x) in norm.iter_mut().zip(&w[node*drivers..]){*v=x.sqrt();}
+                scaled(&l,&lp,&norm,&mut mixed_l);
+                if !symmetric{scaled(rs,rp,&norm,&mut mixed_r);}
+            },
             Measure::Factor{rank,values}=>{
                 let stride=2*drivers*rank;let factor=&values[node*stride..(node+1)*stride];
                 mix(&l,&lp,factor,rank,&mut mixed_l);
@@ -302,20 +322,10 @@ pub fn covariance_modes(delays:&DelayTable<'_>,response:&LinkResponse,start_s:f6
             },
         }
         let mr=if symmetric{&mixed_l}else{&mixed_r};
-        for i in 0..l.rows{
-            for j in (if symmetric{i}else{0})..rs.rows{
+        for (i,a) in mixed_l.chunks_exact(2*modes).enumerate(){
+            for (j,b) in mr.chunks_exact(2*modes).enumerate().skip(if symmetric{i}else{0}){
                 let mut v=0.;
-                match measure{
-                    Measure::Independent(_)=>for (a,&scale) in norm.iter().enumerate(){
-                        let (ir,ii)=(lp[l.index(i,a,0)]*scale,lp[l.index(i,a,1)]*scale);
-                        let (jr,ji)=(rp[rs.index(j,a,0)]*scale,rp[rs.index(j,a,1)]*scale);
-                        v+=ir*jr+ii*ji;
-                    },
-                    Measure::Factor{rank,..}=>for k in 0..rank{
-                        let a=2*(i*rank+k);let b=2*(j*rank+k);
-                        v+=mixed_l[a]*mr[b]+mixed_l[a+1]*mr[b+1];
-                    },
-                }
+                for (x,y) in a.chunks_exact(2).zip(b.chunks_exact(2)){v+=x[0]*y[0]+x[1]*y[1];}
                 let k=i*rs.rows+j;
                 let x=v-correction[k];let next=result[k]+x;
                 correction[k]=(next-result[k])-x;result[k]=next;

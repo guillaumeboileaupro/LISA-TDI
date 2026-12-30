@@ -36,6 +36,7 @@ pub enum Error {
     Allocation,
     Worker,
     NonFinite,
+    NotPositive,
 }
 
 fn dot(a: [f64;3], b: [f64;3]) -> f64 {
@@ -186,4 +187,5 @@ pub mod broadband;
 pub mod stochastic;
 
 pub mod spectral_secondary;
+pub mod block_band;
 pub mod split_carrier;
