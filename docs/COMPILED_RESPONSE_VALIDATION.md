@@ -290,3 +290,29 @@ and synthetic shared complex factor are distinct from in-flight coherence
 or a complete split OMS/TM/laser/clock/ranging instrument topology. The
 existing TDI-04.1f.2b full topology, wider near-null and remaining
 block/sparse scaling criteria are preserved, not closed.
+
+
+#### Upstream carrier topology checkpoint (integration pending)
+
+[LISA-Noise PR #10](https://github.com/guillaumeboileaupro/LISA-Noise/pull/10)
+(commit `286ce9f6d9a032b246ca610647e42f9b5ca1ca33`) implements a native
+18-row SCI/REF/TMI carrier graph over 39 explicitly labelled primitives.
+It uses DDPC receiver-first MOSAs: link sender j to receiver i maps
+to MOSA ij. The graph exposes the remote laser's primitive and reception
+identity, local mean carrier frequency ratios for TM conversion, signed
+receiving clock gains, shared local backlink and separate OMS families.
+The noise layer owns local measurements only; TDI must compose
+differentiated noncommuting delays and xi/eta, not replace these with
+independent virtual-link PSDs.
+
+The [native CI](https://github.com/guillaumeboileaupro/LISA-Noise/actions/runs/52755493985)
+and [LISA Instrument 2.3.0 CI](https://github.com/guillaumeboileaupro/LISA-Noise/actions/runs/52755493919)
+passed (4 Rust and 26 integration tests). Independent complex carrier CSD
+error 4.141e-16, reduced xi limit 0, maximum static TPS carrier comparison
+1.818e-16. The nominal-only TMI coefficient control gives 5.225e-9 and the
+wrong test-mass sign control 0.3618. The carrier fixture disables clock
+noise/filtering; clock gains were verified separately on synthetic
+inputs. These are upstream carrier results, not results from the current
+TDI kernel. The present production dependency remains unchanged until
+native retarded carrier/xi/eta composition and moving-reference checks
+are implemented and pass. The original TDI-04.1f.2b task is open.
