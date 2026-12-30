@@ -7,6 +7,8 @@ on:
       - "requirements-pilot.txt"
       - "requirements-covariance.txt"
       - "scripts/finite_secondary_covariance_pilot.py"
+      - "scripts/split_carrier_pilot.py"
+      - "native/rust/src/split_carrier.rs"
       - "src/lisa_tdi/compiled_response.py"
       - "src/lisa_tdi/spectral_secondary.py"
       - "native/rust/src/spectral_secondary.rs"
@@ -26,7 +28,7 @@ permissions:
 jobs:
   geometric-pilot:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     env:
       OPENBLAS_NUM_THREADS: "1"
       OMP_NUM_THREADS: "1"
@@ -58,6 +60,8 @@ jobs:
         run: python scripts/moving_arm_secondary_pilot.py "$RUNNER_TEMP/esa-orbits" --noise-workers 4 --compare-noise-reference
       - name: Qualify finite moving secondary-noise covariance
         run: python scripts/finite_secondary_covariance_pilot.py "$RUNNER_TEMP/esa-orbits"
+      - name: Qualify split carrier eta covariance
+        run: python scripts/split_carrier_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Check directional signal and mixed complex CSD
         run: python scripts/moving_arm_signal_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Check broadband and full isotropic response

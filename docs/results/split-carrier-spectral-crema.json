@@ -1,0 +1,226 @@
+{
+  "model": "split SCI/REF/TMI carriers, eta, TDI-2 AET, ESA CReMA 2.0",
+  "limitations": "illustrative levels, synthetic constant beatnotes and correlations, uncorrected clocks, no locking or filtering",
+  "band_hz": [
+    0.001,
+    0.08
+  ],
+  "quadrature_midpoints": 4096,
+  "laser_asd_hz": 30.0,
+  "displacement_asd_m": {
+    "backlink": 3e-12,
+    "oms_sci": 6.35e-12,
+    "oms_ref": 3.32e-12,
+    "oms_tmi": 1.42e-12
+  },
+  "acceleration_asd": 2.4e-15,
+  "clock_flicker": 4e-27,
+  "epochs": [
+    {
+      "day": 0,
+      "full_band_covariance_error": 1.2949809774900602e-14,
+      "direct_geometry_covariance_error": 2.232589477841629e-13,
+      "correlated_covariance_error": 5.785858438342826e-10,
+      "correlated_laser_free_covariance_error": 2.232093775900407e-15,
+      "conjugated_csd_control_error": 0.23667901666755775,
+      "quadrature_error": 3.620684402567253e-07,
+      "family_additivity_error": 1.8808029698061976e-16,
+      "nll_error": 4.547473508864641e-13,
+      "block_reconstruction_error": 0.0,
+      "correlation_condition": 103.18549267844695,
+      "max_diagonal_fraction_by_family": {
+        "laser": {
+          "A": 4.70985662983885e-12,
+          "E": 1.4619542991642068e-11,
+          "T": 5.129333573228098e-12
+        },
+        "tm": {
+          "A": 3.068137438584627e-05,
+          "E": 1.960395028924864e-05,
+          "T": 8.795612770877372e-06
+        },
+        "backlink": {
+          "A": 0.017239506811686428,
+          "E": 0.01910168555616409,
+          "T": 0.009565877035058094
+        },
+        "oms_sci": {
+          "A": 0.19818006689987214,
+          "E": 0.22356631918375786,
+          "T": 0.28738023304475213
+        },
+        "oms_ref": {
+          "A": 0.054173724258748536,
+          "E": 0.06111321046561755,
+          "T": 0.07855713090585896
+        },
+        "oms_tmi": {
+          "A": 0.006047939619594286,
+          "E": 0.006900214432250322,
+          "T": 0.012227790051998113
+        },
+        "clock": {
+          "A": 0.9771236702367656,
+          "E": 0.9854256105345027,
+          "T": 0.9638083619040132
+        }
+      },
+      "compute_s": 1.8997426890000497
+    },
+    {
+      "day": 91,
+      "full_band_covariance_error": 4.334912241608593e-14,
+      "direct_geometry_covariance_error": 8.655662660244447e-13,
+      "correlated_covariance_error": 1.1118211253501875e-09,
+      "correlated_laser_free_covariance_error": 2.1098770896637725e-15,
+      "conjugated_csd_control_error": 0.2297685889926777,
+      "quadrature_error": 3.5421676360230873e-07,
+      "family_additivity_error": 2.1305789631993468e-16,
+      "nll_error": 6.821210263296962e-13,
+      "block_reconstruction_error": 0.0,
+      "correlation_condition": 102.841662810938,
+      "max_diagonal_fraction_by_family": {
+        "laser": {
+          "A": 8.07637743825581e-12,
+          "E": 2.6418916398487464e-11,
+          "T": 9.206598921192638e-12
+        },
+        "tm": {
+          "A": 3.087553747538013e-05,
+          "E": 1.9524910083305423e-05,
+          "T": 8.792733872528502e-06
+        },
+        "backlink": {
+          "A": 0.01730848063760382,
+          "E": 0.019462631519884685,
+          "T": 0.009696591633570482
+        },
+        "oms_sci": {
+          "A": 0.20130937242539662,
+          "E": 0.22240710978927974,
+          "T": 0.2879626319014084
+        },
+        "oms_ref": {
+          "A": 0.0550291361203117,
+          "E": 0.06079633031233454,
+          "T": 0.07871633003729096
+        },
+        "oms_tmi": {
+          "A": 0.006188972616102398,
+          "E": 0.006761377620558321,
+          "T": 0.012227627800964576
+        },
+        "clock": {
+          "A": 0.9770898396427821,
+          "E": 0.9854724386938568,
+          "T": 0.9637505323851413
+        }
+      },
+      "compute_s": 1.8809763320005004
+    },
+    {
+      "day": 182,
+      "full_band_covariance_error": 3.87967761658643e-14,
+      "direct_geometry_covariance_error": 8.841799908477482e-13,
+      "correlated_covariance_error": 1.4003440413623002e-09,
+      "correlated_laser_free_covariance_error": 2.616176734762976e-15,
+      "conjugated_csd_control_error": 0.24250845130439752,
+      "quadrature_error": 3.5323044965631134e-07,
+      "family_additivity_error": 2.0999501649360512e-16,
+      "nll_error": 4.547473508864641e-13,
+      "block_reconstruction_error": 0.0,
+      "correlation_condition": 102.67447671684225,
+      "max_diagonal_fraction_by_family": {
+        "laser": {
+          "A": 6.522399611991329e-12,
+          "E": 2.134924902959543e-11,
+          "T": 7.429286154650054e-12
+        },
+        "tm": {
+          "A": 3.0641557873086655e-05,
+          "E": 1.9560248834328894e-05,
+          "T": 8.804027188255967e-06
+        },
+        "backlink": {
+          "A": 0.01735699962303611,
+          "E": 0.01927715944207335,
+          "T": 0.009637745860810822
+        },
+        "oms_sci": {
+          "A": 0.19803277854256618,
+          "E": 0.22601207124944978,
+          "T": 0.28760537238413375
+        },
+        "oms_ref": {
+          "A": 0.05413346274196626,
+          "E": 0.061781772262791294,
+          "T": 0.07861867481884746
+        },
+        "oms_tmi": {
+          "A": 0.0060142502963056715,
+          "E": 0.006983204853543619,
+          "T": 0.012222946808106698
+        },
+        "clock": {
+          "A": 0.9771619785238309,
+          "E": 0.9854857092409559,
+          "T": 0.9634216142517821
+        }
+      },
+      "compute_s": 2.0512364219994197
+    },
+    {
+      "day": 273,
+      "full_band_covariance_error": 1.7892818640156772e-14,
+      "direct_geometry_covariance_error": 1.2432589603540888e-12,
+      "correlated_covariance_error": 1.2047791885708984e-09,
+      "correlated_laser_free_covariance_error": 2.3055550159868213e-15,
+      "conjugated_csd_control_error": 0.2413512877027965,
+      "quadrature_error": 3.470504072426879e-07,
+      "family_additivity_error": 2.1186980846222407e-16,
+      "nll_error": 2.2737367544323206e-13,
+      "block_reconstruction_error": 0.0,
+      "correlation_condition": 102.95217815757354,
+      "max_diagonal_fraction_by_family": {
+        "laser": {
+          "A": 1.3476291424648363e-12,
+          "E": 4.310767526544053e-12,
+          "T": 1.4987442280403871e-12
+        },
+        "tm": {
+          "A": 3.0782821352555886e-05,
+          "E": 1.9606167517673424e-05,
+          "T": 8.768628345011144e-06
+        },
+        "backlink": {
+          "A": 0.017503704156152156,
+          "E": 0.019476420900299198,
+          "T": 0.009765571576335556
+        },
+        "oms_sci": {
+          "A": 0.20095925077056695,
+          "E": 0.2237682505281961,
+          "T": 0.2884979513998825
+        },
+        "oms_ref": {
+          "A": 0.054933428025642654,
+          "E": 0.06116840629357075,
+          "T": 0.07886266274466486
+        },
+        "oms_tmi": {
+          "A": 0.006127725196449587,
+          "E": 0.006826354823548561,
+          "T": 0.01223894284237151
+        },
+        "clock": {
+          "A": 0.9771477866019487,
+          "E": 0.9854465100818076,
+          "T": 0.9637736602806805
+        }
+      },
+      "compute_s": 2.0791917369997464
+    }
+  ],
+  "elapsed_s": 147.55595079700015,
+  "peak_rss_kib": 71392
+}

@@ -316,3 +316,67 @@ inputs. These are upstream carrier results, not results from the current
 TDI kernel. The present production dependency remains unchanged until
 native retarded carrier/xi/eta composition and moving-reference checks
 are implemented and pass. The original TDI-04.1f.2b task is open.
+
+
+#### Split SCI/REF/TMI carriers through retarded eta (TDI-04.1f.2b)
+
+The spectral kernel now accepts any finite linear link measurement
+(`LinkResponse`): local terms at reception, plus terms delayed by that
+link's own differentiated light time. The reduced twelve-driver model is
+one instance. `split_carrier.rs` compiles a second one from the pinned
+LISA-Noise carrier graph (`286ce9f`), with 39 primitives in receiver-first
+MOSA order. For link ji received on MOSA ij, k the third spacecraft and D
+the differentiated delay of that link:
+
+- xi_ij = SCI_ij + (REF_ij - TMI_ij)/2 + D (REF_ji - TMI_ji)/2
+- eta_ij = xi_ij + D (REF_ji - REF_jk)/2 for ij in 12, 23, 31
+- eta_ij = xi_ij + (REF_ik - REF_ij)/2 for ij in 13, 21, 32
+
+Lasers 12, 23 and 31 remain. Coefficients of the same primitive at the same
+epoch are combined before evaluating harmonics, so lasers 21, 13 and 32
+vanish identically. MOSA/link label correspondence is checked in code. Real
+integrated weights, complex rectangular factors and exact segment tiles are
+supported by `split_carrier_model` and `split_carrier_block`.
+
+Independent checks (`tests/test_split_carrier.py`) evaluate the literal
+equations as nested functions of time on affine arms, without a sparse graph
+or accumulated offsets. The CReMA pilot (`scripts/split_carrier_pilot.py`)
+expands every measurement term separately on ESA orbits at days 0, 91, 182
+and 273, with 4096 nodes over 1..80 mHz and 36 real coordinates.
+
+| Local qualification | Maximum |
+|---|---:|
+| Affine full complex CSD, TDI-1/2, XYZ/AET (scaled) | 6.16e-15 |
+| Affine, each non-laser primitive alone (peak-scaled) | 6.69e-15 |
+| Affine, kept-laser amplitude error per unit laser | 1.61e-14 |
+| CReMA independent covariance (scaled) | 4.33e-14 |
+| CReMA against direct ephemeris geometry (scaled) | 1.24e-12 |
+| CReMA correlated CSD without lasers (scaled) | 2.62e-15 |
+| CReMA correlated CSD with lasers (scaled) | 1.40e-9 |
+| CReMA conjugated CSD control (minimum) | 0.230 |
+| CReMA 2048/4096-node difference (scaled) | 3.62e-7 |
+| CReMA joint NLL absolute difference | 6.82e-13 |
+| Tile reconstruction | 0 (bit-identical) |
+
+[Measurements](results/split-carrier-spectral-crema.json). These were
+produced on a local Linux workstation; CI evidence is not recorded yet.
+
+**Laser rounding.** A kept laser cancels in binary64 only to about 1e-14 of
+its amplitude. A 40-digit evaluation showed the same error in the kernel and
+in the NumPy oracle. It is quadratic and negligible for independent drivers,
+but linear when lasers are correlated with weak drivers: hence 1.40e-9
+instead of 2.62e-15. Phases are relative to the first reception sample, so
+this rounding is expected to grow with observation length. It must be
+measured before long records with laser terms are used.
+
+**Noise budget at the illustrative levels.** Uncorrected clock noise supplies
+96 to 99% of the largest diagonal terms in the selected 20 and 60 mHz bins;
+residual laser noise stays below 3e-11. A clock correction from sideband
+measurements is therefore required before this topology can serve a physical
+likelihood.
+
+Levels, beatnotes and correlations are synthetic, not a mission calibration.
+Calibration is constant in time, while real beatnotes drift with Doppler.
+Sidebands, ranging, laser locking and onboard filtering are absent. Wider
+near-null bands and block/sparse factorization also remain open within
+TDI-04.1f.2b.
