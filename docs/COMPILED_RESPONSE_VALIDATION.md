@@ -579,6 +579,31 @@ that share a retarded epoch. The C library then selects another sine/cosine
 routine, which can differ in the last bit.
 
 CI passed on [PR #31](https://github.com/guillaumeboileaupro/LISA-TDI/pull/31): [normal](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52812572149) and [ESA](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52812572210).
-Results without the cutoff and the one-day truncation are local; their CI is
-pending. The band covers selected bins
+Results without the cutoff passed CI on [PR #32](https://github.com/guillaumeboileaupro/LISA-TDI/pull/32): [normal](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52820311874) and [ESA](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52820311574).
+The band covers selected bins
 and illustrative levels. No distributed or accelerator version exists.
+
+#### Block band of the full carrier model (TDI-04.1f.2b)
+
+`scripts/full_model_band_pilot.py` repeats the test with all 57 primitives:
+split carriers, sidebands and tracked Doppler drift. Standard deviation of the
+NLL error in bins 2..6 on the first epoch, 32 segments being sampled against
+bandwidth 12:
+
+| Bandwidth | 8 segments | 16 segments | 32 segments (2.3 h) |
+|---:|---:|---:|---:|
+| 2 | 7.9e-4 | 4.7e-3 | 2.0e-2 |
+| 4 | 2.5e-6 | 3.6e-5 | 2.0e-4 |
+| 6 | 8.7e-9 | 2.0e-6 | 1.6e-5 |
+| 8 | - | 1.8e-7 | 2.2e-6 |
+
+This model needs a wider band than OMS/TM alone, because the f^(2/3) modulation
+noise of LISA Instrument is not smooth at 0 Hz. With an f^2 control, bandwidth
+2 gives 9.1e-9 for 8 segments. Around null 2, bandwidth 2 already gives 3.1e-8.
+Use bandwidth 8 for a few hours. In a one-day trial, bandwidth 2 was rejected
+as not positive definite; the width needed for one day was not measured.
+[Measurements](results/full-model-band-crema.json).
+
+The kernel is about 2.4 times faster on this model: contiguous projection and
+accumulation, bit-identical, and merged path terms, which change results by at
+most 2.2e-16 of the scaled covariance. These are local results; CI is pending.

@@ -44,6 +44,31 @@ fn shared_error(e:gw_rust::stationary_fourier::Error)->Error{
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub struct SegmentRange{pub first:usize,pub count:usize}
 
+// Fourier rows (row, segment sample) of the shared one-segment operator, read
+// off its action on unit impulses in groups of IMPULSES samples.
+const IMPULSES:usize=32;
+fn impulse_bytes(g:&Geometry<'_>,q:usize)->Result<usize,Error>{
+    let n=g.segment_samples;
+    // Impulse samples, returned coefficients and the operator's own scratch.
+    mul(sum(&[mul(n,IMPULSES)?,mul(2*IMPULSES,q)?,mul(q,n)?,n])?,8)
+}
+fn fourier_rows(g:&Geometry<'_>,q:usize)->Result<Vec<f64>,Error>{
+    let n=g.segment_samples;
+    let one=Geometry{segment_samples:n,overlap_samples:0,segment_count:1,
+        window:g.window,detrend_mean:g.detrend_mean,bins:g.bins};
+    let mut rows=zeros(mul(q,n)?)?;
+    let mut x=zeros(mul(n,IMPULSES)?)?;
+    for first in (0..n).step_by(IMPULSES){
+        let used=IMPULSES.min(n-first);
+        x.fill(0.);
+        for c in 0..used{x[(first+c)*IMPULSES+c]=1.;}
+        let a=multichannel_coefficients(&one,IMPULSES,&x,
+            Limits{max_working_bytes:usize::MAX,max_terms:usize::MAX}).map_err(shared_error)?;
+        for c in 0..used{for r in 0..q{rows[r*n+first+c]=a[c*q+r];}}
+    }
+    Ok(rows)
+}
+
 struct SideSpec<'a>{
     drivers:usize,
     geometry:Geometry<'a>,
@@ -71,13 +96,16 @@ impl<'a> SideSpec<'a>{
         let harmonic=mul(sample_count,virtuals)?;
         let coeff=mul(d.rows,virtuals)?;
         let basis=mul(d.rows_per_segment,g.segment_samples)?;
-        let shared=sum(&[basis,g.segment_samples,coeff])?;
-        let projection=sum(&[harmonic,basis,mul(coeff,g.segment_samples)?])?;
+        let shared=sum(&[basis,virtuals,coeff])?;
+        let projection=mul(coeff,g.segment_samples)?;
         Ok(Self{drivers,geometry,first_sample,sample_count,entries,harmonic,shared,projection,
                 rows:mul(3,d.rows)?,q:d.rows_per_segment})
     }
     fn bytes(&self)->Result<usize,Error>{
-        add(mul(self.entries,std::mem::size_of::<Term>())?,mul(add(self.harmonic,self.shared)?,8)?)
+        // Impulse scratch is freed before the harmonic buffers are used, but
+        // is charged with them.
+        sum(&[mul(self.entries,std::mem::size_of::<Term>())?,mul(add(self.harmonic,self.shared)?,8)?,
+            impulse_bytes(&self.geometry,self.q)?])
     }
     fn per_mode(&self)->Result<usize,Error>{
         sum(&[mul(self.entries,4)?,mul(self.harmonic,7)?,self.projection])
@@ -92,6 +120,7 @@ struct Side<'a,'b>{
     cadence_s:f64,
     paths:Vec<Term>,
     response:Vec<f64>,
+    fourier:Vec<f64>,
 }
 impl<'a,'b> Side<'a,'b>{
     fn new(spec:&'a SideSpec<'b>,delays:&DelayTable<'_>,start_s:f64,cadence_s:f64,
@@ -102,14 +131,25 @@ impl<'a,'b> Side<'a,'b>{
            !(1..spec.sample_count).all(|i|time(i).is_finite() && time(i)>time(i-1)){
             return Err(Error::InvalidInput);
         }
+        let mut visited=0;
         let mut paths=Vec::new();paths.try_reserve_exact(spec.entries).map_err(|_|Error::Allocation)?;
         visit_link_terms(delays,link,start_s,cadence_s,generation,spec.first_sample,spec.sample_count,
             |i,o,a,offset,weight|{
                 if !offset.is_finite() || !weight.is_finite(){return Err(Error::NonFinite);}
-                paths.push(Term{index:(i*3*n+o*n+a)*2,offset_s:offset,weight});Ok(())
+                visited+=1;
+                let index=(i*3*n+o*n+a)*2;
+                // Readouts, clock correction and drift often act on the same
+                // primitive at one epoch: keep a single summed weight.
+                let same=paths.iter_mut().rev().take_while(|t:&&mut Term|t.offset_s==offset)
+                    .find(|t|t.index==index);
+                match same{
+                    Some(t)=>t.weight+=weight,
+                    None=>paths.push(Term{index,offset_s:offset,weight}),
+                }
+                Ok(())
             })?;
-        if paths.len()!=spec.entries{return Err(Error::InvalidInput);}
-        Ok(Self{spec,cadence_s,paths,response:zeros(spec.harmonic)?})
+        if visited!=spec.entries{return Err(Error::InvalidInput);}
+        Ok(Self{spec,cadence_s,paths,response:zeros(spec.harmonic)?,fourier:fourier_rows(&spec.geometry,spec.q)?})
     }
     fn project(&mut self,f:f64,aet:bool)->Result<Vec<f64>,Error>{
         let n=self.spec.drivers;
@@ -147,9 +187,24 @@ impl<'a,'b> Side<'a,'b>{
                 }
             }
         }
-        multichannel_coefficients(&self.spec.geometry,6*n,&self.response,
-            Limits{max_working_bytes:self.spec.shared*8,max_terms:self.spec.projection})
-            .map_err(shared_error)
+        // Same sums in the same sample order as multichannel_coefficients,
+        // but contiguous over channels and without rebuilding its operator.
+        let (g,q,width)=(&self.spec.geometry,self.spec.q,6*n);
+        let step=g.segment_samples-g.overlap_samples;
+        let mut out=zeros(g.segment_count*q*width)?;
+        let mut row=zeros(width)?;
+        for (s,block) in out.chunks_exact_mut(q*width).enumerate(){
+            let samples=&self.response[s*step*width..];
+            for (r,a) in self.fourier.chunks_exact(g.segment_samples).enumerate(){
+                row.fill(0.);
+                for (x,&a) in samples.chunks_exact(width).zip(a){
+                    for (v,x) in row.iter_mut().zip(x){*v+=a*x;}
+                }
+                for (c,&v) in row.iter().enumerate(){block[c*q+r]=v;}
+            }
+        }
+        if out.iter().any(|v|!v.is_finite()){return Err(Error::NonFinite);}
+        Ok(out)
     }
 }
 
@@ -162,6 +217,11 @@ pub enum Measure<'a>{
     Independent(&'a [f64]),
     Factor{rank:usize,values:&'a [f64]},
 }
+// Both sides' modes, the right side transposed, and one covariance line.
+fn mode_buffers(l:usize,r:usize,symmetric:bool,modes:usize)->Result<usize,Error>{
+    add(mul(mul(sum(&[l,if symmetric{0}else{r},r])?,modes)?,16)?,mul(r,8)?)
+}
+
 impl Measure<'_>{
     fn validate(&self,n:usize,drivers:usize)->Result<(),Error>{
         match self{
@@ -175,8 +235,8 @@ impl Measure<'_>{
     }
     fn mode_bytes(&self,l:usize,r:usize,symmetric:bool,drivers:usize)->Result<usize,Error>{
         match self{
-            Self::Independent(_)=>mul(mul(add(l,if symmetric{0}else{r})?,drivers)?,16),
-            Self::Factor{rank,..}=>mul(mul(add(l,if symmetric{0}else{r})?,*rank)?,16),
+            Self::Independent(_)=>mode_buffers(l,r,symmetric,drivers),
+            Self::Factor{rank,..}=>mode_buffers(l,r,symmetric,*rank),
         }
     }
     fn per_mode(&self,l:usize,r:usize,symmetric:bool,cells:usize,drivers:usize)->Result<usize,Error>{
@@ -304,6 +364,8 @@ pub fn covariance_modes(delays:&DelayTable<'_>,response:&LinkResponse,start_s:f6
     let mut norm=zeros(drivers)?;
     let modes=match measure{Measure::Independent(_)=>drivers,Measure::Factor{rank,..}=>rank};
     let mut mixed_l=zeros(mul(mul(l.rows,modes)?,2)?)?;
+    let mut columns=zeros(mul(mul(rs.rows,modes)?,2)?)?;
+    let mut line=zeros(rs.rows)?;
     let mut mixed_r=if symmetric{Vec::new()}else{zeros(mul(mul(rs.rows,modes)?,2)?)?};
     for (node,&f) in frequencies.iter().enumerate(){
         let lp=ls.project(f,aet)?;
@@ -322,13 +384,23 @@ pub fn covariance_modes(delays:&DelayTable<'_>,response:&LinkResponse,start_s:f6
             },
         }
         let mr=if symmetric{&mixed_l}else{&mixed_r};
+        for (j,b) in mr.chunks_exact(2*modes).enumerate(){
+            for (m,&x) in b.iter().enumerate(){columns[m*rs.rows+j]=x;}
+        }
+        // Row by row over all columns: the same sums over modes, in the same
+        // order, as one cell at a time.
         for (i,a) in mixed_l.chunks_exact(2*modes).enumerate(){
-            for (j,b) in mr.chunks_exact(2*modes).enumerate().skip(if symmetric{i}else{0}){
-                let mut v=0.;
-                for (x,y) in a.chunks_exact(2).zip(b.chunks_exact(2)){v+=x[0]*y[0]+x[1]*y[1];}
-                let k=i*rs.rows+j;
-                let x=v-correction[k];let next=result[k]+x;
-                correction[k]=(next-result[k])-x;result[k]=next;
+            let from=if symmetric{i}else{0};
+            let line=&mut line[from..];
+            line.fill(0.);
+            for (x,y) in a.chunks_exact(2).zip(columns.chunks_exact(2*rs.rows)){
+                let (re,im)=y.split_at(rs.rows);
+                for ((v,re),im) in line.iter_mut().zip(&re[from..]).zip(&im[from..]){*v+=x[0]*re+x[1]*im;}
+            }
+            let cells=i*rs.rows+from..(i+1)*rs.rows;
+            for ((v,total),lost) in line.iter().zip(&mut result[cells.clone()]).zip(&mut correction[cells]){
+                let x=v-*lost;let next=*total+x;
+                *lost=(next-*total)-x;*total=next;
             }
         }
     }
