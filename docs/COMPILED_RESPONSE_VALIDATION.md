@@ -153,3 +153,33 @@ as a control.
 | Direct full-band calculation time per epoch | 0.330..0.332 s |
 
 The full reference pilot took 18.03 s and 106456 KiB peak RSS, including Python oracles, not an isolated native memory benchmark. The direct computation removes the sampled interpolation bias for this quadrature measure. Geometry and integration errors remain distinct from floating-point covariance error. The reduced OMS/TM topology and bounded observation are not a full calibrated mission-noise model or a scalable long-record likelihood. TDI-04.1f.2b is retained with its original acceptance criteria; full noise topology and block/sparse scaling are not marked done.
+
+#### Exact rectangular segment blocks
+
+The public native block API accepts two contiguous segment ranges
+(first segment, segment count) on the same global observation. Each side
+evaluates only its own sample support and uses the original global sample
+index in every retarded path and harmonic phase. This preserves even
+widely separated cross-covariances. The finite window basis and coordinate
+order are those of the existing pinned GW-Rust projector. Identical
+diagonal intervals use compensated upper-triangle accumulation and mirror
+the result; rectangular intervals compute every cross entry.
+
+Each tile carries the full observation and the model, measure, driver,
+frequency, weight and response identities. The row/column slices specify
+where it belongs; incompatible identities must not be assembled. Its
+covariance is immutable and it deliberately has no standalone NLL. An
+exact long-record likelihood cannot discard off-diagonal correlations.
+
+Numeric budgets account for cached paths, per-side harmonic and projection
+scratch, output and correction matrices, and native numeric input/packing.
+For fixed window and tile sizes these buffers do not grow with the number
+of unselected observation segments. This is a bounded-memory covariance
+construction and a building block for distributed execution, not a
+subquadratic exact full-matrix algorithm or block Cholesky solver. No
+sparsity approximation is assumed. The reference qualification reconstructs
+the complete covariance from unequal rectangular tiles at every CReMA
+epoch, and separately compares distant windows on a 1000-segment affine
+record under a budget rejecting its dense covariance. Native computation
+does not materialize the full matrix or the intervening sample support
+for a tile.

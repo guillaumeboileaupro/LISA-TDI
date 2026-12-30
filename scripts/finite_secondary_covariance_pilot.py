@@ -22,7 +22,7 @@ from gw_core.time_varying_fourier import (TimeVaryingFourierContract, apply_samp
     observe_time_varying_fourier, time_varying_fourier_model)
 from lisa_noise.directed_secondary import DirectedSecondaryNoise
 from lisa_tdi.compiled_response import compile_secondary_response, SECONDARY_CHANNELS
-from lisa_tdi.spectral_secondary import spectral_secondary_model
+from lisa_tdi.spectral_secondary import spectral_secondary_model,spectral_secondary_covariance_block
 from lisa_tdi.ephemeris import GeometricDelays, read_esa_oem
 from lisa_tdi.native_broadband import NativeGeometry
 from lisa_tdi.optical_links import LINKS
@@ -274,6 +274,25 @@ def covariance_for_epoch(day, direct, native, f, weights, coarse_f, coarse_weigh
     direct_seconds=time.perf_counter()-started
     direct_error=normalized_error(direct_model.covariance,continuous)
     assert direct_error < 5e-10
+    # Unequal contiguous segment tiles; use upper blocks and transpose the
+    # matching lower blocks, preserving the full nonstationary covariance.
+    ranges=((0,1),(1,2))
+    tile_budget=dict(max_working_bytes=1_100_000,max_terms=BUDGET["max_terms"])
+    reconstructed=np.empty_like(direct_model.covariance)
+    max_tile_bytes=0
+    started=time.perf_counter()
+    for i,left in enumerate(ranges):
+        for right in ranges[i:]:
+            b=spectral_secondary_covariance_block(o,tab,f,weights,left=left,right=right,
+                grid_zero_s=0.,generation=2,model_id="CReMA direct secondary covariance",
+                spectral_measure_id="independent OMS/TM one-sided midpoint quadrature",**tile_budget)
+            assert b.matches(direct_model)
+            reconstructed[b.row_slice,b.column_slice]=b.covariance
+            reconstructed[b.column_slice,b.row_slice]=b.covariance.T
+            max_tile_bytes=max(max_tile_bytes,b.covariance.nbytes)
+    tile_seconds=time.perf_counter()-started
+    tile_error=normalized_error(reconstructed,direct_model.covariance)
+    np.testing.assert_array_equal(reconstructed,direct_model.covariance)
     coarse_model=spectral(coarse_f,coarse_weights)
     direct_quad_error=normalized_error(coarse_model.covariance,direct_model.covariance)
     assert direct_quad_error < 1e-4
@@ -309,7 +328,9 @@ def covariance_for_epoch(day, direct, native, f, weights, coarse_f, coarse_weigh
                 direct_spectral=dict(full_band_covariance_error=direct_error,quadrature_error=direct_quad_error,
                     component_additivity_error=component_error,nll_error=float(direct_nll_error),
                     compute_s=direct_seconds,output_bytes=direct_model.covariance.nbytes,
-                    frequency_count=len(f),band_errors=band_errors))
+                    frequency_count=len(f),band_errors=band_errors,
+                    block_reconstruction_error=tile_error,block_compute_s=tile_seconds,
+                    largest_tile_output_bytes=max_tile_bytes,block_numeric_budget_bytes=tile_budget["max_working_bytes"]))
 
 
 def run(directory):

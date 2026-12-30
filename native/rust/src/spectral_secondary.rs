@@ -27,68 +27,88 @@ fn shared_error(e:gw_rust::stationary_fourier::Error)->Error{
     match e{E::Budget|E::Overflow=>Error::Allocation,E::NonFinite=>Error::NonFinite,_=>Error::InvalidInput}
 }
 
-/// Exact covariance for the declared finite quadrature measure. Native
-/// paths are cached once; one frequency's complex response is projected
-/// through the same shared Fourier operator as the observation.
-/// No temporal interpolation, stationary output approximation, or jitter.
-/// Dense output is unavoidable for general moving arms; workspace is
-/// independent of the number of frequency nodes (excluding caller inputs).
-pub fn covariance(delays:&DelayTable<'_>,start_s:f64,cadence_s:f64,generation:usize,
-    aet:bool,geometry:&Geometry<'_>,frequencies:&[f64],weights:&[[f64;DRIVERS]],
-    max_working_bytes:usize,max_terms:usize)->Result<Vec<f64>,Error>{
-    let d=geometry.dimensions().map_err(shared_error)?;
-    let count=d.used_samples;
-    if !start_s.is_finite() || !cadence_s.is_finite() || cadence_s<=0. ||
-       !matches!(generation,1|2) || frequencies.is_empty() || frequencies.len()!=weights.len() ||
-       !frequencies.iter().all(|&f|f.is_finite() && f>0. && f<=0.5/cadence_s) ||
-       frequencies.windows(2).any(|p|p[0]>=p[1]) ||
-       weights.iter().flatten().any(|&v|!v.is_finite()||v<0.) ||
-       !(1..count).all(|i|{
-           let t=start_s+cadence_s*i as f64;
-           t.is_finite() && t>start_s+cadence_s*(i-1) as f64
-       }){
-        return Err(Error::InvalidInput);
+/// Contiguous segment interval, independent of the global observation origin.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub struct SegmentRange{pub first:usize,pub count:usize}
+
+struct SideSpec<'a>{
+    geometry:Geometry<'a>,
+    first_sample:usize,
+    sample_count:usize,
+    entries:usize,
+    harmonic:usize,
+    shared:usize,
+    projection:usize,
+    rows:usize,
+    q:usize,
+}
+impl<'a> SideSpec<'a>{
+    fn new(g:&Geometry<'a>,range:SegmentRange,generation:usize)->Result<Self,Error>{
+        if range.count==0 || add(range.first,range.count)?>g.segment_count{
+            return Err(Error::InvalidInput);
+        }
+        let geometry=Geometry{segment_samples:g.segment_samples,overlap_samples:g.overlap_samples,
+            segment_count:range.count,window:g.window,detrend_mean:g.detrend_mean,bins:g.bins};
+        let d=geometry.dimensions().map_err(shared_error)?;
+        let first_sample=mul(range.first,g.segment_samples-g.overlap_samples)?;
+        let sample_count=d.used_samples;
+        let entries=mul(sample_count,72*generation)?;
+        let harmonic=mul(sample_count,VIRTUAL)?;
+        let coeff=mul(d.rows,VIRTUAL)?;
+        let basis=mul(d.rows_per_segment,g.segment_samples)?;
+        let shared=sum(&[basis,g.segment_samples,coeff])?;
+        let projection=sum(&[harmonic,basis,mul(coeff,g.segment_samples)?])?;
+        Ok(Self{geometry,first_sample,sample_count,entries,harmonic,shared,projection,
+                rows:mul(3,d.rows)?,q:d.rows_per_segment})
     }
-    let entries=mul(count,72*generation)?; // 6 beams * 4g links * 3 primitives
-    let rows=mul(3,d.rows)?;
-    let cells=mul(rows,rows)?;
-    let harmonic=mul(count,VIRTUAL)?;
-    let coeff=mul(d.rows,VIRTUAL)?;
-    let basis=mul(d.rows_per_segment,geometry.segment_samples)?;
-    let shared=sum(&[basis,geometry.segment_samples,coeff])?;
-    // Two full matrices for compensated accumulation, one frequency
-    // response, and shared projection scratch. Term storage is explicit.
-    let bytes=add(mul(entries,std::mem::size_of::<Term>())?,
-        mul(sum(&[mul(2,cells)?,harmonic,shared])?,8)?)?;
-    if bytes>max_working_bytes{return Err(Error::Allocation);}
-    let projection=sum(&[harmonic,basis,mul(coeff,geometry.segment_samples)?])?;
-    let gram=mul(cells,DRIVERS*2)?;
-    let per_mode=sum(&[mul(entries,4)?,mul(harmonic,4)?,projection,gram])?;
-    if add(entries,mul(frequencies.len(),per_mode)?)?>max_terms{return Err(Error::InvalidInput);}
-    let mut paths=Vec::new();paths.try_reserve_exact(entries).map_err(|_|Error::Allocation)?;
-    visit_secondary_terms(delays,start_s,cadence_s,generation,count,|i,o,a,offset,weight|{
-        let relative_s=i as f64*cadence_s-offset;
-        if !relative_s.is_finite() || !weight.is_finite(){return Err(Error::NonFinite);}
-        paths.push(Term{index:i*VIRTUAL+(o*DRIVERS+a)*2,relative_s,weight});Ok(())
-    })?;
-    if paths.len()!=entries{return Err(Error::InvalidInput);}
-    let mut response=zeros(harmonic)?;
-    let mut result=zeros(cells)?;
-    let mut correction=zeros(cells)?;
-    let q=d.rows_per_segment;
-    for (&f,w) in frequencies.iter().zip(weights){
-        response.fill(0.);
-        for t in &paths{
+    fn bytes(&self)->Result<usize,Error>{
+        add(mul(self.entries,std::mem::size_of::<Term>())?,mul(add(self.harmonic,self.shared)?,8)?)
+    }
+    fn per_mode(&self)->Result<usize,Error>{
+        sum(&[mul(self.entries,4)?,mul(self.harmonic,4)?,self.projection])
+    }
+    fn index(&self,r:usize,a:usize,part:usize)->usize{
+        let seg=r/(3*self.q);let o=(r/self.q)%3;let k=r%self.q;
+        seg*VIRTUAL*self.q+(2*(o*DRIVERS+a)+part)*self.q+k
+    }
+}
+struct Side<'a,'b>{
+    spec:&'a SideSpec<'b>,
+    paths:Vec<Term>,
+    response:Vec<f64>,
+}
+impl<'a,'b> Side<'a,'b>{
+    fn new(spec:&'a SideSpec<'b>,delays:&DelayTable<'_>,start_s:f64,cadence_s:f64,
+           generation:usize)->Result<Self,Error>{
+        let time=|i:usize|start_s+cadence_s*(spec.first_sample+i) as f64;
+        if !time(0).is_finite() ||
+           !(1..spec.sample_count).all(|i|time(i).is_finite() && time(i)>time(i-1)){
+            return Err(Error::InvalidInput);
+        }
+        let mut paths=Vec::new();paths.try_reserve_exact(spec.entries).map_err(|_|Error::Allocation)?;
+        visit_secondary_terms(delays,start_s,cadence_s,generation,spec.first_sample,spec.sample_count,
+            |i,o,a,offset,weight|{
+                // Relative to the GLOBAL first reception, not a local tile.
+                // This is the common phase reference for all cross blocks.
+                let relative_s=(spec.first_sample+i) as f64*cadence_s-offset;
+                if !relative_s.is_finite() || !weight.is_finite(){return Err(Error::NonFinite);}
+                paths.push(Term{index:i*VIRTUAL+(o*DRIVERS+a)*2,relative_s,weight});Ok(())
+            })?;
+        if paths.len()!=spec.entries{return Err(Error::InvalidInput);}
+        Ok(Self{spec,paths,response:zeros(spec.harmonic)?})
+    }
+    fn project(&mut self,f:f64,aet:bool)->Result<Vec<f64>,Error>{
+        self.response.fill(0.);
+        for t in &self.paths{
             let phase=TAU*f*t.relative_s;
             if !phase.is_finite(){return Err(Error::NonFinite);}
             let (s,c)=phase.sin_cos();
-            response[t.index]+=t.weight*c;
-            response[t.index+1]+=t.weight*s;
+            self.response[t.index]+=t.weight*c;
+            self.response[t.index+1]+=t.weight*s;
         }
-        // Rotate each primitive quadrature independently.
         if aet{
             let (s6,s2,s3)=(6f64.sqrt(),2f64.sqrt(),3f64.sqrt());
-            for row in response.chunks_exact_mut(VIRTUAL){
+            for row in self.response.chunks_exact_mut(VIRTUAL){
                 for a in 0..2*DRIVERS{
                     let (x,y,z)=(row[a],row[2*DRIVERS+a],row[4*DRIVERS+a]);
                     row[a]=(2.*x-y-z)/s6;
@@ -97,31 +117,81 @@ pub fn covariance(delays:&DelayTable<'_>,start_s:f64,cadence_s:f64,generation:us
                 }
             }
         }
-        let projected=multichannel_coefficients(geometry,VIRTUAL,&response,
-                    Limits{max_working_bytes:shared*8,max_terms:projection}).map_err(shared_error)?;
-        // Projected layout is (segment, output, driver, quadrature, Fourier row).
-        // Each physical row references the corresponding virtual coefficients.
-        let index=|r:usize,a:usize,part:usize|{
-            let seg=r/(3*q);let o=(r/q)%3;let k=r%q;
-            seg*VIRTUAL*q+(2*(o*DRIVERS+a)+part)*q+k
-        };
+        multichannel_coefficients(&self.spec.geometry,VIRTUAL,&self.response,
+            Limits{max_working_bytes:self.spec.shared*8,max_terms:self.spec.projection})
+            .map_err(shared_error)
+    }
+}
+
+/// Full dense covariance; exactly the same kernel as a tile covering all
+/// segments. Preserves the existing ordering and accumulation arithmetic.
+pub fn covariance(delays:&DelayTable<'_>,start_s:f64,cadence_s:f64,generation:usize,
+    aet:bool,geometry:&Geometry<'_>,frequencies:&[f64],weights:&[[f64;DRIVERS]],
+    max_working_bytes:usize,max_terms:usize)->Result<Vec<f64>,Error>{
+    let all=SegmentRange{first:0,count:geometry.segment_count};
+    covariance_block(delays,start_s,cadence_s,generation,aet,geometry,frequencies,weights,
+                     all,all,max_working_bytes,max_terms)
+}
+
+/// Exact rectangular covariance between two contiguous segment ranges.
+/// Only their reception samples and local Fourier coordinates are formed,
+/// even if the ranges are far apart. No zeroing of off-diagonal blocks.
+/// A tile can be produced independently and stored/processed externally.
+/// The finite underlying mode measure and global observation must match.
+pub fn covariance_block(delays:&DelayTable<'_>,start_s:f64,cadence_s:f64,generation:usize,
+    aet:bool,geometry:&Geometry<'_>,frequencies:&[f64],weights:&[[f64;DRIVERS]],
+    left:SegmentRange,right:SegmentRange,max_working_bytes:usize,max_terms:usize)
+    ->Result<Vec<f64>,Error>{
+    let d=geometry.dimensions().map_err(shared_error)?;
+    let count=d.used_samples;
+    if !start_s.is_finite() || !cadence_s.is_finite() || cadence_s<=0. ||
+       !matches!(generation,1|2) || frequencies.is_empty() || frequencies.len()!=weights.len() ||
+       !frequencies.iter().all(|&f|f.is_finite() && f>0. && f<=0.5/cadence_s) ||
+       frequencies.windows(2).any(|p|p[0]>=p[1]) ||
+       weights.iter().flatten().any(|&v|!v.is_finite()||v<0.) ||
+       count as u128>(1u128<<53){
+        return Err(Error::InvalidInput);
+    }
+    let last=start_s+cadence_s*(count-1) as f64;
+    let previous=start_s+cadence_s*(count-2) as f64;
+    if !last.is_finite() || last<=previous{return Err(Error::InvalidInput);}
+    let l=SideSpec::new(geometry,left,generation)?;
+    let symmetric=left==right;
+    let r=if symmetric{None}else{Some(SideSpec::new(geometry,right,generation)?)};
+    let rs=r.as_ref().unwrap_or(&l);
+    let cells=mul(l.rows,rs.rows)?;
+    // Budget all numeric scratch before allocation; the two side buffers
+    // are absent for an identical diagonal interval.
+    let bytes=add(add(l.bytes()?,if let Some(spec)=&r{spec.bytes()?}else{0})?,mul(cells,16)?)?;
+    if bytes>max_working_bytes{return Err(Error::Allocation);}
+    let prep=add(l.entries,if symmetric{0}else{rs.entries})?;
+    let per_mode=sum(&[l.per_mode()?,if symmetric{0}else{rs.per_mode()?},mul(cells,DRIVERS*2)?])?;
+    if add(prep,mul(frequencies.len(),per_mode)?)?>max_terms{return Err(Error::InvalidInput);}
+    let mut ls=Side::new(&l,delays,start_s,cadence_s,generation)?;
+    let mut right_side=match &r{Some(spec)=>Some(Side::new(spec,delays,start_s,cadence_s,generation)?),None=>None};
+    let mut result=zeros(cells)?;
+    let mut correction=zeros(cells)?;
+    for (&f,w) in frequencies.iter().zip(weights){
+        let lp=ls.project(f,aet)?;
+        let rp=match &mut right_side{Some(side)=>Some(side.project(f,aet)?),None=>None};
+        let rp=rp.as_ref().unwrap_or(&lp);
         let norm=w.map(f64::sqrt);
-        for i in 0..rows{
-            for j in i..rows{
+        for i in 0..l.rows{
+            for j in (if symmetric{i}else{0})..rs.rows{
                 let mut v=0.;
                 for a in 0..DRIVERS{
                     let scale=norm[a];
-                    let (ir,ii)=(projected[index(i,a,0)]*scale,projected[index(i,a,1)]*scale);
-                    let (jr,ji)=(projected[index(j,a,0)]*scale,projected[index(j,a,1)]*scale);
+                    let (ir,ii)=(lp[l.index(i,a,0)]*scale,lp[l.index(i,a,1)]*scale);
+                    let (jr,ji)=(rp[rs.index(j,a,0)]*scale,rp[rs.index(j,a,1)]*scale);
                     v+=ir*jr+ii*ji;
                 }
-                let k=i*rows+j;
+                let k=i*rs.rows+j;
                 let x=v-correction[k];let next=result[k]+x;
                 correction[k]=(next-result[k])-x;result[k]=next;
             }
         }
     }
-    for i in 0..rows{for j in i+1..rows{result[j*rows+i]=result[i*rows+j];}}
+    if symmetric{for i in 0..l.rows{for j in i+1..l.rows{result[j*l.rows+i]=result[i*l.rows+j];}}}
     if !result.iter().all(|x|x.is_finite()){return Err(Error::NonFinite);}
     Ok(result)
 }
@@ -129,6 +199,28 @@ pub fn covariance(delays:&DelayTable<'_>,start_s:f64,cadence_s:f64,generation:us
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn rectangular_tiles_match_dense_and_admit_distant_ranges(){
+        let t=[-100.,50000.];let tau=[[8.1,8.2,8.3,8.4,8.5,8.6];2];let rate=[[0.;6];2];
+        let delays=DelayTable::new(&t,&tau,&rate).unwrap();
+        let g=Geometry{segment_samples:8,overlap_samples:4,segment_count:4,
+            window:Window::PeriodicHann,detrend_mean:true,bins:&[1,3]};
+        let f=[0.009,0.041,0.073];let w=[[1.;12];3];
+        let full=covariance(&delays,80.,4.,2,true,&g,&f,&w,2_000_000,20_000_000).unwrap();
+        let left=SegmentRange{first:1,count:2};let right=SegmentRange{first:0,count:3};
+        let tile=covariance_block(&delays,80.,4.,2,true,&g,&f,&w,left,right,2_000_000,20_000_000).unwrap();
+        for i in 0..24{for j in 0..36{
+            assert_eq!(tile[i*36+j].to_bits(),full[(i+12)*48+j].to_bits());
+        }}
+        let long=Geometry{segment_count:1000,..g};
+        let last=SegmentRange{first:998,count:2};
+        assert_eq!(covariance(&delays,80.,4.,2,true,&long,&f,&w,200_000,20_000_000),
+            Err(Error::Allocation));
+        let far=covariance_block(&delays,80.,4.,2,true,&long,&f,&w,left,last,200_000,20_000_000).unwrap();
+        assert_eq!(far.len(),24*24);
+        assert!(far.iter().any(|&v|v!=0.));
+    }
+
     #[test]
     fn zero_measure_and_budget(){
         let t=[-100.,1000.];let tau=[[8.;6];2];let rate=[[0.;6];2];
