@@ -136,3 +136,20 @@ or scalable long-duration inference. The CReMA pilot compares the full
 and separate low and upper-band channel diagonals to the independent
 continuum oracle. The previous interpolation result is retained unchanged
 as a control.
+
+#### Recorded direct-mode results
+
+[PR #20](https://github.com/guillaumeboileaupro/LISA-TDI/pull/20), [ordinary/native CI 52658761794](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52658761794) and [ESA CI 52658761764](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52658761764) passed. 13 Rust and 63 Python integration tests; all four ESA days 0, 91, 182, 273. See [measurements](results/direct-secondary-spectral-crema.json).
+
+| Maximum over four days, same 36 real coordinates and 4096 quadrature nodes | Result |
+|---|---:|
+| Interpolated degree-31 full-band scaled covariance error (control) | 0.39618 |
+| Direct full-band scaled covariance error | 7.92e-14 |
+| Direct joint NLL absolute difference | 6.82e-13 |
+| Independent OMS plus TM additivity (scaled) | 2.10e-16 |
+| Direct low-band scaled covariance error (1..16 mHz) | 2.43e-12 |
+| Direct upper-band scaled covariance error (64..80 mHz) | 4.33e-12 |
+| Difference between 2048 and 4096 nodes (scaled) | 6.50e-7 |
+| Direct full-band calculation time per epoch | 0.330..0.332 s |
+
+The full reference pilot took 18.03 s and 106456 KiB peak RSS, including Python oracles, not an isolated native memory benchmark. The direct computation removes the sampled interpolation bias for this quadrature measure. Geometry and integration errors remain distinct from floating-point covariance error. The reduced OMS/TM topology and bounded observation are not a full calibrated mission-noise model or a scalable long-record likelihood. TDI-04.1f.2b is retained with its original acceptance criteria; full noise topology and block/sparse scaling are not marked done.
