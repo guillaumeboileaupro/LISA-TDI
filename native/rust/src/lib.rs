@@ -186,3 +186,4 @@ pub mod broadband;
 pub mod stochastic;
 
 pub mod spectral_secondary;
+pub mod split_carrier;

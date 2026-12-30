@@ -2,7 +2,7 @@
 //! Direct finite-window covariance from continuous secondary-noise modes.
 //! The positive-frequency independent primitive weights are one-sided
 //! integrated variances, not FFT coefficients nor PSD densities.
-use crate::{Error,retarded::{DelayTable,visit_secondary_terms}};
+use crate::{Error,retarded::{DelayTable,LinkResponse,visit_link_terms}};
 pub use gw_rust::stationary_fourier::Geometry;
 use gw_rust::stationary_fourier::{Limits,multichannel_coefficients};
 use std::f64::consts::TAU;
@@ -10,7 +10,6 @@ use std::f64::consts::TAU;
 pub use gw_rust::welch_statistics::Window;
 
 const DRIVERS:usize=12;
-const VIRTUAL:usize=2*3*DRIVERS;
 
 #[derive(Clone,Copy)]
 struct Term{index:usize,relative_s:f64,weight:f64}
@@ -32,6 +31,7 @@ fn shared_error(e:gw_rust::stationary_fourier::Error)->Error{
 pub struct SegmentRange{pub first:usize,pub count:usize}
 
 struct SideSpec<'a>{
+    drivers:usize,
     geometry:Geometry<'a>,
     first_sample:usize,
     sample_count:usize,
@@ -43,7 +43,8 @@ struct SideSpec<'a>{
     q:usize,
 }
 impl<'a> SideSpec<'a>{
-    fn new(g:&Geometry<'a>,range:SegmentRange,generation:usize)->Result<Self,Error>{
+    fn new(g:&Geometry<'a>,range:SegmentRange,generation:usize,response:&LinkResponse)->Result<Self,Error>{
+        let drivers=response.drivers;let virtuals=mul(6,drivers)?;
         if range.count==0 || add(range.first,range.count)?>g.segment_count{
             return Err(Error::InvalidInput);
         }
@@ -52,13 +53,13 @@ impl<'a> SideSpec<'a>{
         let d=geometry.dimensions().map_err(shared_error)?;
         let first_sample=mul(range.first,g.segment_samples-g.overlap_samples)?;
         let sample_count=d.used_samples;
-        let entries=mul(sample_count,72*generation)?;
-        let harmonic=mul(sample_count,VIRTUAL)?;
-        let coeff=mul(d.rows,VIRTUAL)?;
+        let entries=mul(sample_count,response.terms_per_sample(generation)?)?;
+        let harmonic=mul(sample_count,virtuals)?;
+        let coeff=mul(d.rows,virtuals)?;
         let basis=mul(d.rows_per_segment,g.segment_samples)?;
         let shared=sum(&[basis,g.segment_samples,coeff])?;
         let projection=sum(&[harmonic,basis,mul(coeff,g.segment_samples)?])?;
-        Ok(Self{geometry,first_sample,sample_count,entries,harmonic,shared,projection,
+        Ok(Self{drivers,geometry,first_sample,sample_count,entries,harmonic,shared,projection,
                 rows:mul(3,d.rows)?,q:d.rows_per_segment})
     }
     fn bytes(&self)->Result<usize,Error>{
@@ -69,7 +70,7 @@ impl<'a> SideSpec<'a>{
     }
     fn index(&self,r:usize,a:usize,part:usize)->usize{
         let seg=r/(3*self.q);let o=(r/self.q)%3;let k=r%self.q;
-        seg*VIRTUAL*self.q+(2*(o*DRIVERS+a)+part)*self.q+k
+        seg*6*self.drivers*self.q+(2*(o*self.drivers+a)+part)*self.q+k
     }
 }
 struct Side<'a,'b>{
@@ -79,25 +80,27 @@ struct Side<'a,'b>{
 }
 impl<'a,'b> Side<'a,'b>{
     fn new(spec:&'a SideSpec<'b>,delays:&DelayTable<'_>,start_s:f64,cadence_s:f64,
-           generation:usize)->Result<Self,Error>{
+           generation:usize,link:&LinkResponse)->Result<Self,Error>{
+        let n=spec.drivers;
         let time=|i:usize|start_s+cadence_s*(spec.first_sample+i) as f64;
         if !time(0).is_finite() ||
            !(1..spec.sample_count).all(|i|time(i).is_finite() && time(i)>time(i-1)){
             return Err(Error::InvalidInput);
         }
         let mut paths=Vec::new();paths.try_reserve_exact(spec.entries).map_err(|_|Error::Allocation)?;
-        visit_secondary_terms(delays,start_s,cadence_s,generation,spec.first_sample,spec.sample_count,
+        visit_link_terms(delays,link,start_s,cadence_s,generation,spec.first_sample,spec.sample_count,
             |i,o,a,offset,weight|{
                 // Relative to the GLOBAL first reception, not a local tile.
                 // This is the common phase reference for all cross blocks.
                 let relative_s=(spec.first_sample+i) as f64*cadence_s-offset;
                 if !relative_s.is_finite() || !weight.is_finite(){return Err(Error::NonFinite);}
-                paths.push(Term{index:i*VIRTUAL+(o*DRIVERS+a)*2,relative_s,weight});Ok(())
+                paths.push(Term{index:(i*3*n+o*n+a)*2,relative_s,weight});Ok(())
             })?;
         if paths.len()!=spec.entries{return Err(Error::InvalidInput);}
         Ok(Self{spec,paths,response:zeros(spec.harmonic)?})
     }
     fn project(&mut self,f:f64,aet:bool)->Result<Vec<f64>,Error>{
+        let n=self.spec.drivers;
         self.response.fill(0.);
         for t in &self.paths{
             let phase=TAU*f*t.relative_s;
@@ -108,16 +111,16 @@ impl<'a,'b> Side<'a,'b>{
         }
         if aet{
             let (s6,s2,s3)=(6f64.sqrt(),2f64.sqrt(),3f64.sqrt());
-            for row in self.response.chunks_exact_mut(VIRTUAL){
-                for a in 0..2*DRIVERS{
-                    let (x,y,z)=(row[a],row[2*DRIVERS+a],row[4*DRIVERS+a]);
+            for row in self.response.chunks_exact_mut(6*n){
+                for a in 0..2*n{
+                    let (x,y,z)=(row[a],row[2*n+a],row[4*n+a]);
                     row[a]=(2.*x-y-z)/s6;
-                    row[2*DRIVERS+a]=(z-y)/s2;
-                    row[4*DRIVERS+a]=(x+y+z)/s3;
+                    row[2*n+a]=(z-y)/s2;
+                    row[4*n+a]=(x+y+z)/s3;
                 }
             }
         }
-        multichannel_coefficients(&self.spec.geometry,VIRTUAL,&self.response,
+        multichannel_coefficients(&self.spec.geometry,6*n,&self.response,
             Limits{max_working_bytes:self.spec.shared*8,max_terms:self.spec.projection})
             .map_err(shared_error)
     }
@@ -127,17 +130,18 @@ impl<'a,'b> Side<'a,'b>{
 /// frequency, primitive driver, independent mode, real/imaginary order.
 /// Its product B B^H is the integrated one-sided primitive CSD.
 #[derive(Clone,Copy)]
-enum Measure<'a>{
-    Independent(&'a [[f64;DRIVERS]]),
+pub enum Measure<'a>{
+    /// Flat (frequency, primitive driver) integrated variances.
+    Independent(&'a [f64]),
     Factor{rank:usize,values:&'a [f64]},
 }
 impl Measure<'_>{
-    fn validate(&self,n:usize)->Result<(),Error>{
+    fn validate(&self,n:usize,drivers:usize)->Result<(),Error>{
         match self{
-            Self::Independent(w) if w.len()==n &&
-                w.iter().flatten().all(|v|v.is_finite() && *v>=0.)=>Ok(()),
+            Self::Independent(w) if w.len()==mul(n,drivers)? &&
+                w.iter().all(|v|v.is_finite() && *v>=0.)=>Ok(()),
             Self::Factor{rank,values} if *rank>0 &&
-                values.len()==mul(mul(mul(n,DRIVERS)?,*rank)?,2)? &&
+                values.len()==mul(mul(mul(n,drivers)?,*rank)?,2)? &&
                 values.iter().all(|v|v.is_finite())=>Ok(()),
             _=>Err(Error::InvalidInput),
         }
@@ -148,12 +152,12 @@ impl Measure<'_>{
             Self::Factor{rank,..}=>mul(mul(add(l,if symmetric{0}else{r})?,*rank)?,16),
         }
     }
-    fn per_mode(&self,l:usize,r:usize,symmetric:bool,cells:usize)->Result<usize,Error>{
+    fn per_mode(&self,l:usize,r:usize,symmetric:bool,cells:usize,drivers:usize)->Result<usize,Error>{
         match self{
-            Self::Independent(_)=>mul(cells,DRIVERS*2),
+            Self::Independent(_)=>mul(cells,mul(drivers,2)?),
             Self::Factor{rank,..}=>{
                 let rows=add(l,if symmetric{0}else{r})?;
-                add(mul(mul(rows,*rank)?,DRIVERS*8)?,mul(cells,mul(*rank,4)?)?)
+                add(mul(mul(rows,*rank)?,mul(drivers,8)?)?,mul(cells,mul(*rank,4)?)?)
             }
         }
     }
@@ -168,7 +172,7 @@ fn mix(spec:&SideSpec<'_>,projected:&[f64],factor:&[f64],rank:usize,
     for (i,row) in out.chunks_exact_mut(2*rank).enumerate(){
         for k in 0..rank{
             let(mut re,mut im)=(0.,0.);
-            for a in 0..DRIVERS{
+            for a in 0..spec.drivers{
                 let(hr,hi)=(projected[spec.index(i,a,0)],projected[spec.index(i,a,1)]);
                 let j=2*(a*rank+k);
                 let(br,bi)=(factor[j],factor[j+1]);
@@ -199,8 +203,8 @@ pub fn covariance_block(delays:&DelayTable<'_>,start_s:f64,cadence_s:f64,generat
     aet:bool,geometry:&Geometry<'_>,frequencies:&[f64],weights:&[[f64;DRIVERS]],
     left:SegmentRange,right:SegmentRange,max_working_bytes:usize,max_terms:usize)
     ->Result<Vec<f64>,Error>{
-    covariance_modes(delays,start_s,cadence_s,generation,aet,geometry,frequencies,
-        Measure::Independent(weights),left,right,max_working_bytes,max_terms)
+    covariance_modes(delays,&LinkResponse::secondary(),start_s,cadence_s,generation,aet,geometry,frequencies,
+        Measure::Independent(weights.as_flattened()),left,right,max_working_bytes,max_terms)
 }
 
 /// Exact covariance for a complex rectangular factor of the integrated CSD
@@ -218,17 +222,21 @@ pub fn covariance_factor_block(delays:&DelayTable<'_>,start_s:f64,cadence_s:f64,
     aet:bool,geometry:&Geometry<'_>,frequencies:&[f64],rank:usize,factors:&[f64],
     left:SegmentRange,right:SegmentRange,max_working_bytes:usize,max_terms:usize)
     ->Result<Vec<f64>,Error>{
-    covariance_modes(delays,start_s,cadence_s,generation,aet,geometry,frequencies,
+    covariance_modes(delays,&LinkResponse::secondary(),start_s,cadence_s,generation,aet,geometry,frequencies,
         Measure::Factor{rank,values:factors},left,right,max_working_bytes,max_terms)
 }
 
-fn covariance_modes(delays:&DelayTable<'_>,start_s:f64,cadence_s:f64,generation:usize,
+/// Shared kernel for any finite linear link measurement model. The response
+/// supplies the primitive topology; the measure must use its driver order.
+pub fn covariance_modes(delays:&DelayTable<'_>,response:&LinkResponse,start_s:f64,cadence_s:f64,generation:usize,
     aet:bool,geometry:&Geometry<'_>,frequencies:&[f64],measure:Measure<'_>,
     left:SegmentRange,right:SegmentRange,max_working_bytes:usize,max_terms:usize)
     ->Result<Vec<f64>,Error>{
     let d=geometry.dimensions().map_err(shared_error)?;
     let count=d.used_samples;
-    measure.validate(frequencies.len())?;
+    response.validate()?;
+    let drivers=response.drivers;
+    measure.validate(frequencies.len(),drivers)?;
     if !start_s.is_finite() || !cadence_s.is_finite() || cadence_s<=0. ||
        !matches!(generation,1|2) || frequencies.is_empty() ||
        !frequencies.iter().all(|&f|f.is_finite() && f>0. && f<=0.5/cadence_s) ||
@@ -239,23 +247,24 @@ fn covariance_modes(delays:&DelayTable<'_>,start_s:f64,cadence_s:f64,generation:
     let last=start_s+cadence_s*(count-1) as f64;
     let previous=start_s+cadence_s*(count-2) as f64;
     if !last.is_finite() || last<=previous{return Err(Error::InvalidInput);}
-    let l=SideSpec::new(geometry,left,generation)?;
+    let l=SideSpec::new(geometry,left,generation,response)?;
     let symmetric=left==right;
-    let r=if symmetric{None}else{Some(SideSpec::new(geometry,right,generation)?)};
+    let r=if symmetric{None}else{Some(SideSpec::new(geometry,right,generation,response)?)};
     let rs=r.as_ref().unwrap_or(&l);
     let cells=mul(l.rows,rs.rows)?;
     // Budget all numeric scratch before allocation; the two side buffers
     // are absent for an identical diagonal interval.
     let bytes=sum(&[l.bytes()?,if let Some(spec)=&r{spec.bytes()?}else{0},
-        mul(cells,16)?,measure.factor_bytes(l.rows,rs.rows,symmetric)?])?;
+        mul(cells,16)?,mul(drivers,8)?,measure.factor_bytes(l.rows,rs.rows,symmetric)?])?;
     if bytes>max_working_bytes{return Err(Error::Allocation);}
     let prep=add(l.entries,if symmetric{0}else{rs.entries})?;
-    let per_mode=sum(&[l.per_mode()?,if symmetric{0}else{rs.per_mode()?},measure.per_mode(l.rows,rs.rows,symmetric,cells)?])?;
+    let per_mode=sum(&[l.per_mode()?,if symmetric{0}else{rs.per_mode()?},measure.per_mode(l.rows,rs.rows,symmetric,cells,drivers)?])?;
     if add(prep,mul(frequencies.len(),per_mode)?)?>max_terms{return Err(Error::InvalidInput);}
-    let mut ls=Side::new(&l,delays,start_s,cadence_s,generation)?;
-    let mut right_side=match &r{Some(spec)=>Some(Side::new(spec,delays,start_s,cadence_s,generation)?),None=>None};
+    let mut ls=Side::new(&l,delays,start_s,cadence_s,generation,response)?;
+    let mut right_side=match &r{Some(spec)=>Some(Side::new(spec,delays,start_s,cadence_s,generation,response)?),None=>None};
     let mut result=zeros(cells)?;
     let mut correction=zeros(cells)?;
+    let mut norm=zeros(drivers)?;
     let (mut mixed_l,mut mixed_r)=match measure{
         Measure::Independent(_)=>(Vec::new(),Vec::new()),
         Measure::Factor{rank,..}=>(zeros(mul(mul(l.rows,rank)?,2)?)?,
@@ -265,22 +274,20 @@ fn covariance_modes(delays:&DelayTable<'_>,start_s:f64,cadence_s:f64,generation:
         let lp=ls.project(f,aet)?;
         let rp=match &mut right_side{Some(side)=>Some(side.project(f,aet)?),None=>None};
         let rp=rp.as_ref().unwrap_or(&lp);
-        let norm=match measure{
-            Measure::Independent(w)=>w[node].map(f64::sqrt),
+        match measure{
+            Measure::Independent(w)=>for (v,x) in norm.iter_mut().zip(&w[node*drivers..]){*v=x.sqrt();},
             Measure::Factor{rank,values}=>{
-                let stride=2*DRIVERS*rank;let factor=&values[node*stride..(node+1)*stride];
+                let stride=2*drivers*rank;let factor=&values[node*stride..(node+1)*stride];
                 mix(&l,&lp,factor,rank,&mut mixed_l);
                 if !symmetric{mix(rs,rp,factor,rank,&mut mixed_r);}
-                [0.;DRIVERS]
             },
-        };
+        }
         let mr=if symmetric{&mixed_l}else{&mixed_r};
         for i in 0..l.rows{
             for j in (if symmetric{i}else{0})..rs.rows{
                 let mut v=0.;
                 match measure{
-                    Measure::Independent(_)=>for a in 0..DRIVERS{
-                        let scale=norm[a];
+                    Measure::Independent(_)=>for (a,&scale) in norm.iter().enumerate(){
                         let (ir,ii)=(lp[l.index(i,a,0)]*scale,lp[l.index(i,a,1)]*scale);
                         let (jr,ji)=(rp[rs.index(j,a,0)]*scale,rp[rs.index(j,a,1)]*scale);
                         v+=ir*jr+ii*ji;

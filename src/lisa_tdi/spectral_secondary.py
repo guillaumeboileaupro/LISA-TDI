@@ -1,5 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Direct finite observation covariance of independent or correlated OMS/TM modes."""
+"""Direct finite observation covariance of primitive noise modes.
+
+Two measurement topologies share one native retarded kernel: the reduced
+twelve OMS/TM drivers, and split SCI/REF/TMI carriers composed into eta.
+"""
 from dataclasses import dataclass
 import hashlib
 import struct
@@ -12,6 +16,13 @@ from .compiled_response import SECONDARY_CHANNELS
 from .retarded import TabulatedDelays
 
 
+_MOSAS=("12","21","13","31","23","32")
+# Receiver-first LISA-Noise primitives (MOSA ij sits on spacecraft i, facing
+# j), unlike the sender-first SECONDARY_CHANNELS; checked against native labels.
+SPLIT_CARRIER_CHANNELS=tuple(f"{family}_{m}" for family in (
+    "laser","tm","backlink","oms_sci","oms_ref","oms_tmi") for m in _MOSAS)+("clock_1","clock_2","clock_3")
+
+
 def _budget(value):
     if type(value) is not int or value < 0:
         raise ValueError("explicit nonnegative integer budget required")
@@ -22,6 +33,29 @@ def _identity(value):
     if not isinstance(value, str) or not value.strip():
         raise ValueError("explicit model and assumption identities required")
     return value
+
+
+@dataclass(frozen=True)
+class SplitCarrierCalibration:
+    """Constant signed carrier calibration in the LISA-Noise conventions.
+
+    clock_gains: 18 values in SCI, REF, TMI blocks, each a beatnote offset
+    divided by the nominal optical frequency and (1 + nominal clock rate).
+    optical_ratios: six local mean carriers over the same nominal frequency.
+    Both follow MOSA order 12,21,13,31,23,32 and are held fixed over the
+    observation; drifting Doppler beatnotes need an explicit error bound.
+    """
+    clock_gains: tuple[float, ...]
+    optical_ratios: tuple[float, ...]
+
+    def __post_init__(self):
+        for name,size in (("clock_gains",18),("optical_ratios",6)):
+            x=np.asarray(getattr(self,name))
+            if x.shape!=(size,) or x.dtype.kind not in "fiu" or not np.isfinite(x).all():
+                raise ValueError(f"expected {size} finite real {name}")
+            object.__setattr__(self,name,tuple(float(v) for v in x))
+        if min(self.optical_ratios)<=0:
+            raise ValueError("positive optical ratios required")
 
 
 @dataclass(frozen=True, eq=False)
@@ -187,8 +221,52 @@ def spectral_secondary_factor_block(observation,delays,frequencies_hz,integrated
         max_terms=max_terms,block=_ranges(observation,left,right),factor=True)
 
 
+def _split_options(calibration,primitive_channels):
+    if not isinstance(calibration,SplitCarrierCalibration):
+        raise ValueError("explicit split carrier calibration required")
+    if not isinstance(primitive_channels,(tuple,list)) or tuple(primitive_channels)!=SPLIT_CARRIER_CHANNELS:
+        raise ValueError("measure rows must follow the explicit SPLIT_CARRIER_CHANNELS ordering")
+    return calibration
+
+
+def split_carrier_model(observation,delays,frequencies_hz,integrated_measure,*,calibration,
+        primitive_channels,grid_zero_s,generation,model_id,spectral_measure_id,
+        max_working_bytes,max_terms):
+    """Propagate split SCI/REF/TMI carrier primitives through eta and TDI.
+
+    With D the differentiated delay of link ji received on MOSA ij,
+    xi_ij = SCI_ij + (REF_ij-TMI_ij)/2 + D(REF_ji-TMI_ji)/2, and eta keeps
+    only lasers 12, 23, 31. All 39 primitives share the same latent modes
+    at every reception and emission epoch, including laser and clock noise.
+
+    integrated_measure is either real (frequency, 39) independent one-sided
+    variances S_a(f) df, or a complex (frequency, 39, mode) factor B with
+    B B^H the integrated CSD, in LISA-Noise fractional-frequency units.
+    Clock noise is propagated uncorrected: no sideband, ranging, filtering
+    or locking model is included, and calibration is constant in time.
+    """
+    return _spectral_secondary(observation,delays,frequencies_hz,integrated_measure,
+        grid_zero_s=grid_zero_s,generation=generation,model_id=model_id,
+        spectral_measure_id=spectral_measure_id,max_working_bytes=max_working_bytes,
+        max_terms=max_terms,block=None,factor=np.ndim(integrated_measure)==3,
+        calibration=_split_options(calibration,primitive_channels))
+
+
+def split_carrier_block(observation,delays,frequencies_hz,integrated_measure,*,calibration,
+        primitive_channels,left,right,grid_zero_s,generation,model_id,spectral_measure_id,
+        max_working_bytes,max_terms):
+    """Exact rectangular tile of the matching split_carrier_model."""
+    return _spectral_secondary(observation,delays,frequencies_hz,integrated_measure,
+        grid_zero_s=grid_zero_s,generation=generation,model_id=model_id,
+        spectral_measure_id=spectral_measure_id,max_working_bytes=max_working_bytes,
+        max_terms=max_terms,block=_ranges(observation,left,right),
+        factor=np.ndim(integrated_measure)==3,
+        calibration=_split_options(calibration,primitive_channels))
+
+
 def _spectral_secondary(observation,delays,frequencies_hz,integrated_weights,*,
-        grid_zero_s,generation,model_id,spectral_measure_id,max_working_bytes,max_terms,block,factor=False):
+        grid_zero_s,generation,model_id,spectral_measure_id,max_working_bytes,max_terms,block,factor=False,calibration=None):
+    channels=SECONDARY_CHANNELS if calibration is None else SPLIT_CARRIER_CHANNELS
     if (not isinstance(observation, TimeVaryingFourierContract) or
         observation.observable is not Observable.FRACTIONAL_FREQUENCY or
         observation.channels not in (("X","Y","Z"),("A","E","T")) or
@@ -200,12 +278,12 @@ def _spectral_secondary(observation,delays,frequencies_hz,integrated_weights,*,
         raise ValueError("expected a real frequency vector and a numeric measure array")
     if factor:
         if (integrated_weights.dtype.kind not in "fciu" or integrated_weights.ndim!=3 or
-            integrated_weights.shape[:2]!=(len(frequencies_hz),len(SECONDARY_CHANNELS)) or
+            integrated_weights.shape[:2]!=(len(frequencies_hz),len(channels)) or
             integrated_weights.shape[2]<=0):
-            raise ValueError("expected (frequency, twelve primitives, positive mode count) complex factor")
+            raise ValueError("expected (frequency, ordered primitive, positive mode count) complex factor")
     elif (integrated_weights.dtype.kind not in "fiu" or
-          integrated_weights.shape!=(len(frequencies_hz),len(SECONDARY_CHANNELS))):
-        raise ValueError("expected ordered twelve-driver real numeric weights")
+          integrated_weights.shape!=(len(frequencies_hz),len(channels))):
+        raise ValueError("expected ordered (frequency, primitive) real numeric weights")
     budget = _budget(max_working_bytes)
     terms = _budget(max_terms)
     model_id = _identity(model_id)
@@ -229,7 +307,8 @@ def _spectral_secondary(observation,delays,frequencies_hz,integrated_weights,*,
         # representation and shape in the identity rather than pretending
         # equivalent CSD factorizations have identical input provenance.
         packed=w.tobytes()
-        measure_digest=hashlib.sha256(b"direct-secondary-complex-factor-v1")
+        measure_digest=hashlib.sha256(b"direct-secondary-complex-factor-v1" if calibration is None
+                                      else b"split-carrier-complex-factor-v1")
         measure_digest.update(struct.pack("<Q",w.shape[2]))
         measure_digest.update(packed)
         weight_hash=measure_digest.hexdigest()
@@ -240,12 +319,26 @@ def _spectral_secondary(observation,delays,frequencies_hz,integrated_weights,*,
         digest.update(np.asarray(array,dtype="<f8",order="C").tobytes())
     digest.update(struct.pack("<ddQ",start,cadence,generation))
     digest.update("/".join(observation.channels).encode("ascii"))
-    digest.update(b"direct-secondary-spectral-v1")
+    if calibration is None:
+        digest.update(b"direct-secondary-spectral-v1")
+    else:
+        digest.update(b"split-carrier-eta-spectral-v1")
+        digest.update(struct.pack("<24d",*calibration.clock_gains,*calibration.optical_ratios))
     args=(delays.times_s.tolist(),delays.light_times_s.tolist(),delays.light_time_rates.tolist(),
         start,cadence,generation,observation.channels==("A","E","T"),s.segment_samples,
         s.overlap_samples,s.segment_count,s.window,s.detrend_mean,list(g.bins),f.tolist())
-    identity=(observation,model_id,spectral_measure_id,SECONDARY_CHANNELS,len(f),
+    identity=(observation,model_id,spectral_measure_id,channels,len(f),
               frequency_hash,weight_hash,digest.hexdigest())
+    if calibration is not None:
+        import lisa_tdi_native
+        if tuple(lisa_tdi_native.SPLIT_CARRIER_PRIMITIVES)!=SPLIT_CARRIER_CHANNELS:
+            raise RuntimeError("native split carrier primitive identity mismatch")
+        raw=lisa_tdi_native.split_carrier_covariance(*args,w.shape[2] if factor else 0,
+            packed if factor else w.tobytes(),list(calibration.clock_gains),
+            list(calibration.optical_ratios),[] if block is None else list(block),budget-size,terms)
+        if block is None:
+            return SpectralSecondaryModel(*identity,raw)
+        return SpectralSecondaryBlock(*identity,*block,raw)
     if factor:
         from lisa_tdi_native import secondary_factor_covariance
         raw=secondary_factor_covariance(*args,w.shape[2],packed,

@@ -224,21 +224,46 @@ fn stencil(q:f64,degree:usize,w:&[f64;32],mut emit:impl FnMut(i64,f64)->Result<(
     Ok(())
 }
 
-#[derive(Clone,Copy,PartialEq,Eq)]
-enum TapInputs { Links, Secondary }
+/// Linear model of the measurement carried by each directed link, in LINKS
+/// order. Local terms are evaluated at the link's reception time; delayed
+/// terms follow that same link's own differentiated light time, including
+/// its Doppler Jacobian. (primitive driver index, coefficient) pairs.
+#[derive(Clone,Debug,PartialEq)]
+pub struct LinkResponse{
+    pub drivers:usize,
+    pub local:[Vec<(usize,f64)>;6],
+    pub delayed:[Vec<(usize,f64)>;6],
+}
 
-impl TapInputs {
-    fn channels(self)->usize { if self==Self::Secondary {12} else {6} }
-    fn terms_per_measurement(self)->usize { if self==Self::Secondary {3} else {1} }
+impl LinkResponse{
+    fn links()->Self{
+        Self{drivers:6,local:std::array::from_fn(|l|vec![(l,1.)]),
+             delayed:std::array::from_fn(|_|Vec::new())}
+    }
+    /// Reduced six OMS plus six TM drivers.
+    pub fn secondary()->Self{
+        Self{drivers:12,local:std::array::from_fn(|l|vec![(l,1.),(6+l,1.)]),
+             delayed:std::array::from_fn(|l|vec![(6+REVERSE[l],1.)])}
+    }
+    pub(crate) fn validate(&self)->Result<(),Error>{
+        if self.drivers==0 || self.local.iter().chain(&self.delayed).flatten()
+            .any(|&(a,c)|a>=self.drivers || !c.is_finite()){return Err(Error::InvalidInput);}
+        Ok(())
+    }
+    /// Exact number of retarded terms emitted per reception sample.
+    pub(crate) fn terms_per_sample(&self,generation:usize)->Result<usize,Error>{
+        Ok(paths(generation)?.iter().flatten().flat_map(|b|b.iter().take(4*generation))
+            .map(|&l|self.local[l].len()+self.delayed[l].len()).sum())
+    }
 }
 
 // Sender-receiver order is fixed by LINKS; opposite links share a test mass
 // driver according to the reduced Hartwig et al. measurement convention.
-const REVERSE: [usize;6] = [1,0,3,2,5,4];
+pub(crate) const REVERSE: [usize;6] = [1,0,3,2,5,4];
 
 // Shared continuous retarded paths. The sampled and spectral backends
 // consume exactly the same ordered terms; only their final evaluation differs.
-fn visit_terms(delays:&DelayTable<'_>,grid:SampleGrid,first_sample:usize,count:usize,inputs:TapInputs,
+fn visit_terms(delays:&DelayTable<'_>,grid:SampleGrid,first_sample:usize,count:usize,inputs:&LinkResponse,
                mut emit:impl FnMut(usize,usize,usize,f64,f64)->Result<(),Error>)
     ->Result<(),Error>{
     let paths=paths(grid.generation)?;
@@ -251,17 +276,13 @@ fn visit_terms(delays:&DelayTable<'_>,grid:SampleGrid,first_sample:usize,count:u
                 let (mut offset,mut jac)=(0.,1.);
                 for (p,&link) in beam.iter().take(len).enumerate(){
                     let amplitude=if grid.observable==Observable::FractionalFrequency{sign*jac}else{sign};
-                    emit(i,channel,link,offset,amplitude)?;
-                    if inputs==TapInputs::Secondary{
-                        emit(i,channel,6+link,offset,amplitude)?;
-                    }
-                    if p+1<len || inputs==TapInputs::Secondary{
+                    for &(a,c) in &inputs.local[link]{emit(i,channel,a,offset,amplitude*c)?;}
+                    if p+1<len || !inputs.delayed[link].is_empty(){
                         let (tau,rate)=delays.at(link,t-offset)?;
                         offset+=tau;jac*=1.-rate;
                         if !offset.is_finite() || !jac.is_finite(){return Err(Error::NonFinite);}
-                        if inputs==TapInputs::Secondary{
-                            emit(i,channel,6+REVERSE[link],offset,sign*jac)?;
-                        }
+                        let amplitude=if grid.observable==Observable::FractionalFrequency{sign*jac}else{sign};
+                        for &(a,c) in &inputs.delayed[link]{emit(i,channel,a,offset,amplitude*c)?;}
                     }
                 }
             }
@@ -270,15 +291,15 @@ fn visit_terms(delays:&DelayTable<'_>,grid:SampleGrid,first_sample:usize,count:u
     Ok(())
 }
 
-pub(crate) fn visit_secondary_terms(delays:&DelayTable<'_>,start_s:f64,cadence_s:f64,
+pub(crate) fn visit_link_terms(delays:&DelayTable<'_>,response:&LinkResponse,start_s:f64,cadence_s:f64,
     generation:usize,first_sample:usize,count:usize,emit:impl FnMut(usize,usize,usize,f64,f64)->Result<(),Error>)
     ->Result<(),Error>{
     let grid=SampleGrid{start_s,cadence_s,generation,observable:Observable::FractionalFrequency,
                         degree:3,workers:1};
-    visit_terms(delays,grid,first_sample,count,TapInputs::Secondary,emit)
+    visit_terms(delays,grid,first_sample,count,response,emit)
 }
 
-fn visit_taps(delays:&DelayTable<'_>,grid:SampleGrid,count:usize,inputs:TapInputs,
+fn visit_taps(delays:&DelayTable<'_>,grid:SampleGrid,count:usize,inputs:&LinkResponse,
               mut emit:impl FnMut(usize,usize,usize,i64,f64)->Result<(),Error>)
     ->Result<(),Error>{
     let w=weights(grid.degree)?;
@@ -295,7 +316,7 @@ fn visit_taps(delays:&DelayTable<'_>,grid:SampleGrid,count:usize,inputs:TapInput
 pub fn sampled_michelson_taps(delays:&DelayTable<'_>,grid:SampleGrid,count:usize,
                              max_working_bytes:usize,max_tap_terms:usize)
     ->Result<TapPlan,Error>{
-    compile_taps(delays,grid,count,TapInputs::Links,max_working_bytes,max_tap_terms)
+    compile_taps(delays,grid,count,&LinkResponse::links(),max_working_bytes,max_tap_terms)
 }
 
 /// Primitive secondary-noise projection for fractional-frequency TDI only.
@@ -305,10 +326,10 @@ pub fn sampled_secondary_taps(delays:&DelayTable<'_>,grid:SampleGrid,count:usize
                               max_working_bytes:usize,max_tap_terms:usize)
     ->Result<TapPlan,Error>{
     if grid.observable!=Observable::FractionalFrequency{return Err(Error::InvalidInput);}
-    compile_taps(delays,grid,count,TapInputs::Secondary,max_working_bytes,max_tap_terms)
+    compile_taps(delays,grid,count,&LinkResponse::secondary(),max_working_bytes,max_tap_terms)
 }
 
-fn compile_taps(delays:&DelayTable<'_>,grid:SampleGrid,count:usize,inputs:TapInputs,
+fn compile_taps(delays:&DelayTable<'_>,grid:SampleGrid,count:usize,inputs:&LinkResponse,
                 max_working_bytes:usize,max_tap_terms:usize)->Result<TapPlan,Error>{
     weights(grid.degree)?;
     paths(grid.generation)?;
@@ -316,9 +337,8 @@ fn compile_taps(delays:&DelayTable<'_>,grid:SampleGrid,count:usize,inputs:TapInp
         || grid.cadence_s<=0. || grid.workers!=1{
         return Err(Error::InvalidInput);
     }
-    let entries=count.checked_mul(6).and_then(|v|v.checked_mul(4*grid.generation))
+    let entries=count.checked_mul(inputs.terms_per_sample(grid.generation)?)
         .and_then(|v|v.checked_mul(grid.degree+1)).and_then(|v|v.checked_mul(2))
-        .and_then(|v|v.checked_mul(inputs.terms_per_measurement()))
         .ok_or(Error::Allocation)?;
     if entries>max_tap_terms{return Err(Error::InvalidInput);}
     let time=|i:usize|grid.start_s+grid.cadence_s*i as f64;
@@ -332,7 +352,7 @@ fn compile_taps(delays:&DelayTable<'_>,grid:SampleGrid,count:usize,inputs:TapInp
     let prehistory=usize::try_from(high).map_err(|_|Error::Allocation)?;
     let lookahead=usize::try_from(-low).map_err(|_|Error::Allocation)?;
     let taps=prehistory.checked_add(lookahead).and_then(|v|v.checked_add(1)).ok_or(Error::Allocation)?;
-    let latent_channels=inputs.channels();
+    let latent_channels=inputs.drivers;
     let cells=count.checked_mul(taps).and_then(|v|v.checked_mul(3*latent_channels)).ok_or(Error::Allocation)?;
     if cells.checked_mul(8).ok_or(Error::Allocation)?>max_working_bytes{return Err(Error::Allocation);}
     let mut values=Vec::new();
