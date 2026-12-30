@@ -1,0 +1,220 @@
+{
+  "source": "ESA CReMA 2.0 MIDA -20 deg",
+  "source_sha256": [
+    "59a662a2a57fffdac10f339417b3d437d1f1c46a2af7cab75dffd699a28096cb",
+    "3e3ddabe5b27e233095136846bd50ea9fcd5939855dc52ad6464654fa5bb21f0",
+    "4be88fdd1ae5c00b22d1955a03a8b126ccb94979884a0c2bd09f72c00dbb4633"
+  ],
+  "epoch_tcb": "2038-01-01T00:00:00",
+  "dimension": 156,
+  "bins": [
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15
+  ],
+  "segment_samples": 128,
+  "segments": 2,
+  "realizations": 256,
+  "noise_operator_vs_native_kernel_max_scaled_error": 4.74516635090349e-14,
+  "sky_time_path_vs_harmonic_operator_max_relative_rms_AET": [
+    1.657484075043531e-08,
+    1.6663216633167902e-08,
+    1.3438155379770025e-07
+  ],
+  "mixture_sum_max_scaled_error": 5.532641906041301e-15,
+  "ensemble": {
+    "sgwb": {
+      "mean_chi2_over_dimension": 1.0148390262017546,
+      "deviation_sigma": 2.096875694449118
+    },
+    "noise": {
+      "mean_chi2_over_dimension": 1.0066583295308102,
+      "deviation_sigma": 0.9408763869652151
+    },
+    "mixed": {
+      "mean_chi2_over_dimension": 1.0079701598295319,
+      "deviation_sigma": 1.1262487308934062
+    }
+  },
+  "cross_terms": {
+    "A_one_segment": {
+      "signal_over_noise_power": 0.012370377925889565,
+      "cross_std_over_signal": 4.344710954696696,
+      "noise_std_over_signal": 41.00922740676617
+    },
+    "A_two_segments": {
+      "signal_over_noise_power": 0.0123703749797927,
+      "cross_std_over_signal": 3.0721740530409436,
+      "noise_std_over_signal": 28.997925637916026
+    },
+    "E_one_segment": {
+      "signal_over_noise_power": 0.01246929795788705,
+      "cross_std_over_signal": 4.324806370490837,
+      "noise_std_over_signal": 40.81567724507488
+    },
+    "E_two_segments": {
+      "signal_over_noise_power": 0.012469295234544573,
+      "cross_std_over_signal": 3.058099104621944,
+      "noise_std_over_signal": 28.861063708024343
+    },
+    "T_one_segment": {
+      "signal_over_noise_power": 0.00010365621731790915,
+      "cross_std_over_signal": 84.92848800663923,
+      "noise_std_over_signal": 5846.938581502167
+    },
+    "T_two_segments": {
+      "signal_over_noise_power": 0.00010365621212165321,
+      "cross_std_over_signal": 60.05355087182543,
+      "noise_std_over_signal": 4134.412602210116
+    }
+  },
+  "cross_term_ensemble": {
+    "A": {
+      "mean_sigma": -2.2610928767356646,
+      "std_over_predicted": 1.0301827078358503
+    },
+    "E": {
+      "mean_sigma": 0.820633255626177,
+      "std_over_predicted": 0.998479358523468
+    },
+    "T": {
+      "mean_sigma": -1.1491757132471943,
+      "std_over_predicted": 1.078247440108744
+    }
+  },
+  "divergence_nats": {
+    "frozen_at_record_centre": {
+      "sgwb": 8.594504010019913e-06,
+      "noise": 2.332162699687407e-10,
+      "mixed": 2.375703897685216e-10
+    },
+    "frozen_0.01_days_later": {
+      "sgwb": 8.657425704130725e-06,
+      "noise": 1.0313181161723348e-08,
+      "mixed": 1.019834504340532e-08
+    },
+    "frozen_0.1_days_later": {
+      "sgwb": 3.8106978844528074e-05,
+      "noise": 9.865672983742744e-07,
+      "mixed": 9.752924966317008e-07
+    },
+    "frozen_1_days_later": {
+      "sgwb": 0.003203109304165292,
+      "noise": 9.858840381077857e-05,
+      "mixed": 9.74631253712509e-05
+    },
+    "frozen_7_days_later": {
+      "sgwb": 0.16000514637058671,
+      "noise": 0.004843594126985269,
+      "mixed": 0.004787768917474194
+    },
+    "frozen_30_days_later": {
+      "sgwb": 2.7397668706705667,
+      "noise": 0.07951179737376529,
+      "mixed": 0.0785810857644613
+    },
+    "independent_segments": {
+      "sgwb": 4.3258875404049295,
+      "noise": 4.099015093556067,
+      "mixed": 4.013825325428999
+    },
+    "independent_segments_and_bins": {
+      "sgwb": 111.35898115352349,
+      "noise": 121.46873507303721,
+      "mixed": 120.7775744881569
+    }
+  },
+  "first_mixture_manifest": {
+    "schema": "lisa-observation-mixture-v1",
+    "time_grid_id": "ESA-CReMA-TCB-2038-01-01T00:00:00",
+    "first_sample_index": 0,
+    "sample_rate_hz": 0.5,
+    "sample_count": 256,
+    "channels": [
+      "A",
+      "E",
+      "T"
+    ],
+    "observable": "fractional_frequency",
+    "calibration_ids": [
+      "A-FF-orthonormal",
+      "E-FF-orthonormal",
+      "T-FF-orthonormal"
+    ],
+    "samples_sha256": "8004414e372cf300060f8ec0848bf7ff35ff1d1fffdc66576714c8d359fae3da",
+    "components": [
+      {
+        "name": "sgwb",
+        "samples_sha256": "84b2206a4202a4bb292e1c3c9784b20c0f7bf59a70a3b2fa6e162004c63d32cb",
+        "latent": {
+          "schema": "lisa-sky-latent-v1",
+          "root_seed": 20261231,
+          "realization_id": 0,
+          "rng": "NumPy PCG64/SeedSequence(root, realization_id, node)",
+          "numpy_version": "2.3.5",
+          "strain_origin": "ephemeris coordinate origin",
+          "polarization_convention": "right-handed (u,v,k), k propagation",
+          "psd_convention": "total one-sided strain PSD, summed sky and polarizations",
+          "node_psd_fraction": "solid_angle_sr/(8*pi) per polarization",
+          "strain_sample_rate_hz": 4.0,
+          "strain_sample_count": 8192,
+          "strain_start_s": -900.0,
+          "positive_band_hz": [
+            0.00439453125,
+            0.06982421875
+          ],
+          "total_strain_psd_sha256": "ba322afd5896822189e0c3fca13e6dbc3000af3b770fab587cb03c0f7f9b402a",
+          "sky_sha256": "b6fb6c0a3019d219fd92a4aff080ec916e9304b5d21379d81a229adb48bfc216",
+          "sky_nodes": 32
+        }
+      },
+      {
+        "name": "secondary_noise",
+        "samples_sha256": "5aeb502b5dada1b3faf952ecd8a5d64a627e9bd8e4638d5b4f239d256212b26e",
+        "latent": {
+          "schema": "lisa-secondary-latent-v1",
+          "root_seed": 20261231,
+          "realization_id": 0,
+          "rng": "NumPy PCG64/SeedSequence(root, realization_id, 0, noise domain)",
+          "numpy_version": "2.3.5",
+          "drivers": [
+            "OMS_12",
+            "OMS_21",
+            "OMS_13",
+            "OMS_31",
+            "OMS_23",
+            "OMS_32",
+            "TM_12",
+            "TM_21",
+            "TM_13",
+            "TM_31",
+            "TM_23",
+            "TM_32"
+          ],
+          "psd_convention": "one-sided fractional frequency per Hz",
+          "sample_rate_hz": 4.0,
+          "sample_count": 8192,
+          "start_s": -900.0,
+          "positive_band_hz": [
+            0.00439453125,
+            0.06982421875
+          ],
+          "driver_psd_sha256": "9be0efef3a1fe79472ad97b9f1e750782d1991f8bcc33c5df8f1a8f1c0a3ca9a"
+        }
+      }
+    ]
+  },
+  "operator_s": 13.966206839999359,
+  "runtime_s": 85.47919610900135,
+  "peak_rss_kib": 413780
+}
