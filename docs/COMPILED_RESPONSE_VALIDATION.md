@@ -510,7 +510,61 @@ Two consequences for likelihoods with these settings:
   up to 7.7 on day 273, when the arms are nearly equal). This is the physical
   TDI-2 residual from arm motion at the illustrative levels, not rounding.
 
-These are local results; CI is pending. The oracle shares the tabulated delays,
+CI passed on [PR #30](https://github.com/guillaumeboileaupro/LISA-TDI/pull/30): [normal](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52793503092) and [ESA](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52793503218).
+The oracle shares the tabulated delays,
 so this tests arithmetic and not the ephemeris. Bands cover the reduced OMS/TM
-model; for split carriers only laser tones are tested near nulls. Block/sparse
-factorization remains open within TDI-04.1f.2b.
+model; for split carriers only laser tones are tested near nulls.
+
+#### Block-banded likelihood (TDI-04.1f.2b)
+
+`spectral_covariance_band` computes only the covariance blocks of segments at
+most `bandwidth` apart, in parallel tiles. Its `factor` is a strict block
+Cholesky factor, reusable for any number of observations through `nll`. Memory
+and work grow linearly with the number of segments. It accepts the reduced and
+split carrier topologies, real variances or complex factors.
+
+Stored blocks equal the dense ones bit for bit, for any number of workers.
+Farther blocks are treated as zero: this is an approximation, never repaired
+or regularized. TDI-2 reaches about 66 s into the past, past the junction of
+two half-overlapping segments, so bandwidth 1 is not positive definite and is
+rejected in all tested cases. Bandwidth 2 is the smallest usable one.
+
+`scripts/block_band_pilot.py` uses 512 s Hann segments with 50% overlap at
+0.5 Hz. The table gives the standard deviation of the NLL error over data
+drawn from the exact dense model, on the first CReMA epoch:
+
+| Bins | Bandwidth | 16 segments (1.2 h) | 32 segments (2.3 h) |
+|---|---:|---:|---:|
+| 2..6 (4 to 12 mHz) | 2 | 6.2e-5 | 3.3e-4 |
+| 2..6 | 8 | 4.3e-6 | 1.4e-4 |
+| 3..7 | 2 | 5.2e-7 | 2.8e-6 |
+| Around null 2 (60 mHz) | 2 | 1.7e-7 | 7.5e-7 |
+
+With 8 segments, the four epochs agree and stay below 3.3e-6.
+
+**The error grows faster than record length.** Doubling the record multiplies
+it by 4.4 to 5.3. For bins 2..6 a power law through the two lengths would give
+about 0.1 for one day. That is an extrapolation, not a measurement: check the
+error again for longer records. A correlation of about 5e-10 persists at any
+separation there, mostly through bin 2, and a wider band removes it slowly.
+
+One day of data, 336 segments and 10,080 coordinates, with bandwidth 2 and 12
+workers:
+
+| Quantity | Result |
+|---|---:|
+| Band storage, against dense | 7.3 MB, 813 MB |
+| Covariance | 52 s |
+| Factorization | 0.04 s |
+| One likelihood | 3 ms |
+| NLL error against a separate NumPy block recursion | 2.5e-9 |
+
+That last check validates the banded algebra, not the truncation.
+[Measurements](results/block-band-likelihood-crema.json).
+
+The spectral kernel is also about twice as fast, by reusing the phase of terms
+that share a retarded epoch. The C library then selects another sine/cosine
+routine, which can differ in the last bit.
+
+These are local results; CI is pending. The band covers short, selected bins
+and illustrative levels. No distributed or accelerator version exists.
