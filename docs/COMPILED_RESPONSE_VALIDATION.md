@@ -99,3 +99,40 @@ projection or an explicitly qualified resampling strategy remain open.
 | Native plan + lag + result numeric buffers (bytes) | 171648 | 263808 |
 
 Across both degrees, maximum NLL absolute difference was 6.83e-13; maximum composed light-time and Jacobian differences were 9.31e-13 s and 8.32e-14. The complete reference pilot took 11.91 s with peak process RSS 104860 KiB (includes NumPy reference, not a pure native memory measurement). The largest 2048-to-4096-node continuous quadrature difference was 6.50e-7 (scaled). This is separate from the native/discrete comparison and from the physical interpolation error. The large full-band discrepancy explicitly blocks using this sampled response as a broadband continuous covariance model; TDI-04.1f.2b remains open.
+
+### Direct spectral projection (TDI-04.1f.2b)
+
+For independent real primitive drivers, supply increasing positive quadrature
+nodes no higher than Nyquist and integrated one-sided weights
+(w_{fa}=S_a(f)\Delta f) in fractional-frequency squared. The shared retarded
+term visitor emits the full composed delay and signed Jacobian before any
+sampled stencil. Evaluate each weighted complex harmonic at the physical
+retarded argument, rotate XYZ to AET, and project real and imaginary parts
+with the same pinned GW-Rust finite observation Fourier operator. The
+covariance is the sum of the real Gram products of these complex
+coefficients. The common phase at the first reception time cancels from
+the covariance. No interpolation, latent Toeplitz inversion, periodic wrap,
+artificial diagonal jitter or stationary output approximation is used.
+
+The model is exact for the declared finite quadrature measure; PSD integration
+convergence is a separate qualification. The existing sampled and direct
+likelihoods remain distinct: the direct model accepts only matching
+TimeVaryingFourierObservation metadata and uses the existing native real
+Gaussian NLL. Singular coordinate selections are rejected at NLL. Components
+can be zero and OMS/TM add by independent covariance; this is the reduced
+secondary topology, not a complete laser/clock/bench or arbitrary correlated
+driver model. The caller must model the admitted band and anti-aliasing.
+
+The native calculation caches only retarded terms and one frequency's
+complex response at a time; compensated accumulation is dense in the
+selected real coordinate dimension. Input nodes/weights, path storage,
+projection scratch, dense output and packing have explicit numeric budgets;
+Python list-object overhead and caller-owned arrays are outside that budget.
+No full frequency-by-time-by-channel tensor is retained. The bound is
+linear in used samples and quadratic in selected coefficient dimension,
+excluding spectral inputs. It does not claim subquadratic exact covariance
+or scalable long-duration inference. The CReMA pilot compares the full
+1..80 mHz covariance, OMS/TM additivity, 2048/4096-node quadrature,
+and separate low and upper-band channel diagonals to the independent
+continuum oracle. The previous interpolation result is retained unchanged
+as a control.

@@ -236,10 +236,11 @@ impl TapInputs {
 // driver according to the reduced Hartwig et al. measurement convention.
 const REVERSE: [usize;6] = [1,0,3,2,5,4];
 
-fn visit_taps(delays:&DelayTable<'_>,grid:SampleGrid,count:usize,inputs:TapInputs,
-              mut emit:impl FnMut(usize,usize,usize,i64,f64)->Result<(),Error>)
+// Shared continuous retarded paths. The sampled and spectral backends
+// consume exactly the same ordered terms; only their final evaluation differs.
+fn visit_terms(delays:&DelayTable<'_>,grid:SampleGrid,count:usize,inputs:TapInputs,
+               mut emit:impl FnMut(usize,usize,usize,f64,f64)->Result<(),Error>)
     ->Result<(),Error>{
-    let w=weights(grid.degree)?;
     let paths=paths(grid.generation)?;
     let len=4*grid.generation;
     for i in 0..count{
@@ -250,24 +251,16 @@ fn visit_taps(delays:&DelayTable<'_>,grid:SampleGrid,count:usize,inputs:TapInput
                 let (mut offset,mut jac)=(0.,1.);
                 for (p,&link) in beam.iter().take(len).enumerate(){
                     let amplitude=if grid.observable==Observable::FractionalFrequency{sign*jac}else{sign};
-                    // Six calibrated links, or twelve primitive drivers in
-                    // OMS_12..OMS_32, TM_12..TM_32 order. eta_i = OMS_i +
-                    // TM_i + D_i TM_reverse(i). Use one final interpolation
-                    // on each fully composed path, never cascade stencils.
-                    stencil(-offset/grid.cadence_s,grid.degree,&w,|lag,v|{
-                        emit(i,channel,link,lag,amplitude*v)?;
-                        if inputs==TapInputs::Secondary{
-                            emit(i,channel,6+link,lag,amplitude*v)?;
-                        }
-                        Ok(())
-                    })?;
+                    emit(i,channel,link,offset,amplitude)?;
+                    if inputs==TapInputs::Secondary{
+                        emit(i,channel,6+link,offset,amplitude)?;
+                    }
                     if p+1<len || inputs==TapInputs::Secondary{
                         let (tau,rate)=delays.at(link,t-offset)?;
                         offset+=tau;jac*=1.-rate;
                         if !offset.is_finite() || !jac.is_finite(){return Err(Error::NonFinite);}
                         if inputs==TapInputs::Secondary{
-                            stencil(-offset/grid.cadence_s,grid.degree,&w,|lag,v|
-                                emit(i,channel,6+REVERSE[link],lag,sign*jac*v))?;
+                            emit(i,channel,6+REVERSE[link],offset,sign*jac)?;
                         }
                     }
                 }
@@ -275,6 +268,23 @@ fn visit_taps(delays:&DelayTable<'_>,grid:SampleGrid,count:usize,inputs:TapInput
         }
     }
     Ok(())
+}
+
+pub(crate) fn visit_secondary_terms(delays:&DelayTable<'_>,start_s:f64,cadence_s:f64,
+    generation:usize,count:usize,emit:impl FnMut(usize,usize,usize,f64,f64)->Result<(),Error>)
+    ->Result<(),Error>{
+    let grid=SampleGrid{start_s,cadence_s,generation,observable:Observable::FractionalFrequency,
+                        degree:3,workers:1};
+    visit_terms(delays,grid,count,TapInputs::Secondary,emit)
+}
+
+fn visit_taps(delays:&DelayTable<'_>,grid:SampleGrid,count:usize,inputs:TapInputs,
+              mut emit:impl FnMut(usize,usize,usize,i64,f64)->Result<(),Error>)
+    ->Result<(),Error>{
+    let w=weights(grid.degree)?;
+    visit_terms(delays,grid,count,inputs,|i,o,a,offset,amplitude|{
+        stencil(-offset/grid.cadence_s,grid.degree,&w,|lag,v|emit(i,o,a,lag,amplitude*v))
+    })
 }
 
 /// Compile an explicit finite integer-grid representation of the existing
