@@ -233,27 +233,48 @@ pub struct LinkResponse{
     pub drivers:usize,
     pub local:[Vec<(usize,f64)>;6],
     pub delayed:[Vec<(usize,f64)>;6],
+    pub telescope:Option<Box<Telescope>>,
+}
+
+/// Correction of a spacecraft-common noise q by differential measurements.
+/// difference (local, delayed) must measure D q_sender - q_receiver on each
+/// link; coupling is the (receiver, sender) q coefficient of each link
+/// measurement. Along one beam, with A_m the delay before step m,
+/// A_k q_node(k) = q_node(0) + sum over m<k of A_m difference_m. Step m is
+/// therefore weighted by minus the sum of all couplings after its receiver.
+/// The leftover q_node(0) has equal total coupling in both Michelson beams
+/// and cancels, for constant couplings, without assuming commuting delays.
+#[derive(Clone,Debug,PartialEq)]
+pub struct Telescope{
+    pub coupling:[(f64,f64);6],
+    pub local:[Vec<(usize,f64)>;6],
+    pub delayed:[Vec<(usize,f64)>;6],
 }
 
 impl LinkResponse{
     fn links()->Self{
         Self{drivers:6,local:std::array::from_fn(|l|vec![(l,1.)]),
-             delayed:std::array::from_fn(|_|Vec::new())}
+             delayed:std::array::from_fn(|_|Vec::new()),telescope:None}
     }
     /// Reduced six OMS plus six TM drivers.
     pub fn secondary()->Self{
         Self{drivers:12,local:std::array::from_fn(|l|vec![(l,1.),(6+l,1.)]),
-             delayed:std::array::from_fn(|l|vec![(6+REVERSE[l],1.)])}
+             delayed:std::array::from_fn(|l|vec![(6+REVERSE[l],1.)]),telescope:None}
     }
     pub(crate) fn validate(&self)->Result<(),Error>{
         if self.drivers==0 || self.local.iter().chain(&self.delayed).flatten()
-            .any(|&(a,c)|a>=self.drivers || !c.is_finite()){return Err(Error::InvalidInput);}
+            .chain(self.telescope.iter().flat_map(|t|t.local.iter().chain(&t.delayed)).flatten())
+            .any(|&(a,c)|a>=self.drivers || !c.is_finite()) ||
+            self.telescope.iter().flat_map(|t|&t.coupling).any(|c|!c.0.is_finite()||!c.1.is_finite()){
+            return Err(Error::InvalidInput);
+        }
         Ok(())
     }
     /// Exact number of retarded terms emitted per reception sample.
     pub(crate) fn terms_per_sample(&self,generation:usize)->Result<usize,Error>{
         Ok(paths(generation)?.iter().flatten().flat_map(|b|b.iter().take(4*generation))
-            .map(|&l|self.local[l].len()+self.delayed[l].len()).sum())
+            .map(|&l|self.local[l].len()+self.delayed[l].len()
+                +self.telescope.as_ref().map_or(0,|t|t.local[l].len()+t.delayed[l].len())).sum())
     }
 }
 
@@ -274,15 +295,32 @@ fn visit_terms(delays:&DelayTable<'_>,grid:SampleGrid,first_sample:usize,count:u
             for (beam_index,beam) in beams.iter().enumerate(){
                 let sign=if beam_index==0{1.}else{-1.};
                 let (mut offset,mut jac)=(0.,1.);
+                // Coupling still ahead of each step: its sender, then every
+                // later receiver and sender.
+                let mut ahead=[0.;8];
+                if let Some(t)=&inputs.telescope{
+                    let mut total=0.;
+                    for p in (0..len).rev(){
+                        total+=t.coupling[beam[p]].1;
+                        ahead[p]=total;
+                        total+=t.coupling[beam[p]].0;
+                    }
+                }
                 for (p,&link) in beam.iter().take(len).enumerate(){
                     let amplitude=if grid.observable==Observable::FractionalFrequency{sign*jac}else{sign};
                     for &(a,c) in &inputs.local[link]{emit(i,channel,a,offset,amplitude*c)?;}
-                    if p+1<len || !inputs.delayed[link].is_empty(){
+                    if let Some(t)=&inputs.telescope{
+                        for &(a,c) in &t.local[link]{emit(i,channel,a,offset,-amplitude*ahead[p]*c)?;}
+                    }
+                    if p+1<len || !inputs.delayed[link].is_empty() || inputs.telescope.is_some(){
                         let (tau,rate)=delays.at(link,t-offset)?;
                         offset+=tau;jac*=1.-rate;
                         if !offset.is_finite() || !jac.is_finite(){return Err(Error::NonFinite);}
                         let amplitude=if grid.observable==Observable::FractionalFrequency{sign*jac}else{sign};
                         for &(a,c) in &inputs.delayed[link]{emit(i,channel,a,offset,amplitude*c)?;}
+                        if let Some(t)=&inputs.telescope{
+                            for &(a,c) in &t.delayed[link]{emit(i,channel,a,offset,-amplitude*ahead[p]*c)?;}
+                        }
                     }
                 }
             }

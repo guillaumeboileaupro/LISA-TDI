@@ -52,24 +52,31 @@ pub fn secondary_factor_covariance<'py>(py:Python<'py>,times:Vec<f64>,delays:Vec
 /// Split SCI/REF/TMI carriers through retarded xi/eta, 39 LISA-Noise
 /// primitives. rank=0: real integrated weights (frequency, 39); otherwise
 /// complex factor pairs (frequency, 39, rank, 2). Little-endian f64.
-/// Fixed calibration: 18 signed clock gains and 6 optical ratios.
+/// Fixed calibration: signed clock gains and 6 optical ratios. With 18 gains
+/// and no modulation ratio, clocks are uncorrected (39 primitives). With 30
+/// gains and 6 modulation ratios, sidebands correct them (57 primitives).
 #[pyfunction]
 pub fn split_carrier_covariance<'py>(py:Python<'py>,times:Vec<f64>,delays:Vec<[f64;6]>,
     rates:Vec<[f64;6]>,start_s:f64,cadence_s:f64,generation:usize,aet:bool,
     segment_samples:usize,overlap_samples:usize,segment_count:usize,window:&str,
     detrend_mean:bool,bins:Vec<usize>,frequencies:Vec<f64>,rank:usize,measure:&[u8],
-    clock_gains:[f64;18],optical_ratios:[f64;6],
+    clock_gains:Vec<f64>,optical_ratios:[f64;6],modulation_ratios:Vec<f64>,
     ranges:Vec<(usize,usize)>,max_working_bytes:usize,max_terms:usize)
     ->PyResult<Bound<'py,PyBytes>>{
-    let response=eta(&clock_gains,&optical_ratios)?;
+    let response=eta(&clock_gains,&optical_ratios,&modulation_ratios)?;
     pack_bytes(py,times,delays,rates,start_s,cadence_s,generation,aet,segment_samples,
         overlap_samples,segment_count,window,detrend_mean,bins,frequencies,rank,measure,
         response,ranges,max_working_bytes,max_terms)
 }
 
-fn eta(gains:&[f64;18],optical:&[f64;6])->PyResult<LinkResponse>{
-    split_carrier::eta_response(gains,optical)
-        .map_err(|e|PyValueError::new_err(format!("native split carrier response: {e:?}")))
+fn eta(gains:&[f64],optical:&[f64;6],modulation:&[f64])->PyResult<LinkResponse>{
+    let shape=||PyValueError::new_err("expected 18 gains, or 30 gains with 6 modulation ratios");
+    if modulation.is_empty(){
+        split_carrier::eta_response(gains.try_into().map_err(|_|shape())?,optical)
+    }else{
+        split_carrier::clock_corrected_response(gains.try_into().map_err(|_|shape())?,optical,
+            modulation.try_into().map_err(|_|shape())?)
+    }.map_err(|e|PyValueError::new_err(format!("native split carrier response: {e:?}")))
 }
 
 fn pack_bytes<'py>(py:Python<'py>,times:Vec<f64>,delays:Vec<[f64;6]>,

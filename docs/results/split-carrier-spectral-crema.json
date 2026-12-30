@@ -1,6 +1,6 @@
 {
   "model": "split SCI/REF/TMI carriers, eta, TDI-2 AET, ESA CReMA 2.0",
-  "limitations": "illustrative levels, synthetic constant beatnotes and correlations, uncorrected clocks, no locking or filtering",
+  "limitations": "illustrative levels, synthetic constant beatnotes and correlations, perfect ranging, no locking or filtering",
   "band_hz": [
     0.001,
     0.08
@@ -65,7 +65,36 @@
           "T": 0.9638083619040132
         }
       },
-      "compute_s": 1.8997426890000497
+      "clock_correction": {
+        "relative_to": "same noise without clock terms, diagonal maxima",
+        "before_correction": {
+          "clock": {
+            "A": 42.713305864612344,
+            "E": 67.61350881059911,
+            "T": 26.630691856163523
+          }
+        },
+        "after_correction": {
+          "clock_residual": {
+            "A": 7.961513751869066e-15,
+            "E": 9.218677112880796e-16,
+            "T": 5.566714693472348e-15
+          },
+          "modulation": {
+            "A": 0.046230160578558915,
+            "E": 0.06418418377452065,
+            "T": 0.03661118900472912
+          },
+          "sideband_readout": {
+            "A": 0.00035797094639085266,
+            "E": 8.480925404048813e-05,
+            "T": 0.00014461620965510775
+          }
+        },
+        "other_noise_relative_change": 0.009599781825034404,
+        "max_abs_doppler_rate": 1.2464826500326068e-08
+      },
+      "compute_s": 2.4358370209993154
     },
     {
       "day": 91,
@@ -116,7 +145,36 @@
           "T": 0.9637505323851413
         }
       },
-      "compute_s": 1.8809763320005004
+      "clock_correction": {
+        "relative_to": "same noise without clock terms, diagonal maxima",
+        "before_correction": {
+          "clock": {
+            "A": 42.64875602823732,
+            "E": 67.83467768104586,
+            "T": 26.586612046961452
+          }
+        },
+        "after_correction": {
+          "clock_residual": {
+            "A": 3.0436342767932648e-15,
+            "E": 1.0656687521302953e-15,
+            "T": 2.5131786680926047e-15
+          },
+          "modulation": {
+            "A": 0.045892600877785,
+            "E": 0.06450029972090494,
+            "T": 0.036519809418148697
+          },
+          "sideband_readout": {
+            "A": 0.00035797435966938997,
+            "E": 8.479257029736799e-05,
+            "T": 0.00014223513175275402
+          }
+        },
+        "other_noise_relative_change": 0.009671874658454982,
+        "max_abs_doppler_rate": 8.339834609806229e-09
+      },
+      "compute_s": 2.4765409299998282
     },
     {
       "day": 182,
@@ -167,7 +225,36 @@
           "T": 0.9634216142517821
         }
       },
-      "compute_s": 2.0512364219994197
+      "clock_correction": {
+        "relative_to": "same noise without clock terms, diagonal maxima",
+        "before_correction": {
+          "clock": {
+            "A": 42.786630161613395,
+            "E": 67.8976138483986,
+            "T": 26.338549242805758
+          }
+        },
+        "after_correction": {
+          "clock_residual": {
+            "A": 2.4133623730945434e-15,
+            "E": 4.781385552414379e-16,
+            "T": 1.9804441539154223e-15
+          },
+          "modulation": {
+            "A": 0.04628577990170508,
+            "E": 0.06448838074390274,
+            "T": 0.03625592652806858
+          },
+          "sideband_readout": {
+            "A": 0.000358065113208128,
+            "E": 8.460432173000057e-05,
+            "T": 0.00014425032225447862
+          }
+        },
+        "other_noise_relative_change": 0.009588421826350224,
+        "max_abs_doppler_rate": 8.29860657847583e-09
+      },
+      "compute_s": 2.422556503001033
     },
     {
       "day": 273,
@@ -218,9 +305,38 @@
           "T": 0.9637736602806805
         }
       },
-      "compute_s": 2.0791917369997464
+      "clock_correction": {
+        "relative_to": "same noise without clock terms, diagonal maxima",
+        "before_correction": {
+          "clock": {
+            "A": 42.759437328082754,
+            "E": 67.71204127815172,
+            "T": 26.604224101799026
+          }
+        },
+        "after_correction": {
+          "clock_residual": {
+            "A": 7.0921444006481724e-15,
+            "E": 1.48107892745868e-15,
+            "T": 5.879542337999968e-15
+          },
+          "modulation": {
+            "A": 0.046140552576595675,
+            "E": 0.06421224458432072,
+            "T": 0.036569286388504534
+          },
+          "sideband_readout": {
+            "A": 0.0003580838688028188,
+            "E": 8.478769557365106e-05,
+            "T": 0.00014297672723205938
+          }
+        },
+        "other_noise_relative_change": 0.009636667537479049,
+        "max_abs_doppler_rate": 1.4536869249828792e-08
+      },
+      "compute_s": 2.4522313750003377
     }
   ],
-  "elapsed_s": 147.55595079700015,
-  "peak_rss_kib": 71392
+  "elapsed_s": 250.97892773400054,
+  "peak_rss_kib": 70232
 }
