@@ -1,0 +1,368 @@
+{
+  "source": "ESA CReMA 2.0 MIDA -20 deg",
+  "source_sha256": [
+    "59a662a2a57fffdac10f339417b3d437d1f1c46a2af7cab75dffd699a28096cb",
+    "3e3ddabe5b27e233095136846bd50ea9fcd5939855dc52ad6464654fa5bb21f0",
+    "4be88fdd1ae5c00b22d1955a03a8b126ccb94979884a0c2bd09f72c00dbb4633"
+  ],
+  "epoch_tcb": "2038-01-01T00:00:00",
+  "days": [
+    0,
+    91,
+    182,
+    273
+  ],
+  "realizations_per_epoch": 64,
+  "segment_s": 5120.0,
+  "segments_per_record": 2,
+  "bins": [
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25
+  ],
+  "bin_width_hz": 0.0001953125,
+  "galactic_map": {
+    "sun_kpc": 8.2,
+    "bulge_fraction": 0.25,
+    "bulge_kpc": 0.5,
+    "disc_radius_kpc": 2.5,
+    "disc_height_kpc": 0.3
+  },
+  "galactic_nodes": 96,
+  "galactic_node_max_scaled_error": 0.012118750042345102,
+  "noise_moving_expectation_vs_time_local_max_scaled_error": 6.932976476709088e-05,
+  "csd": {
+    "sgwb": {
+      "rms_error": 0.08833444305723281,
+      "max_error": 0.23466079038736376,
+      "rms_error_over_sampling_error": 0.9993901391697003,
+      "leakage_max_scaled": 0.09271433357829306,
+      "leakage_rms_scaled": 0.018863329502214272
+    },
+    "secondary_noise": {
+      "rms_error": 0.09168353313469271,
+      "max_error": 0.2946150939892106,
+      "rms_error_over_sampling_error": 1.037280768042924,
+      "leakage_max_scaled": 0.17558051916046355,
+      "leakage_rms_scaled": 0.018345520146649707
+    },
+    "galactic_foreground": {
+      "rms_error": 0.08862043046506479,
+      "max_error": 0.25912842503323247,
+      "rms_error_over_sampling_error": 1.0026257173362916,
+      "leakage_max_scaled": 0.14231991937697788,
+      "leakage_rms_scaled": 0.039891208637505546
+    },
+    "mixed": {
+      "rms_error": 0.08987871505833353,
+      "max_error": 0.26701586784736203,
+      "rms_error_over_sampling_error": 1.0168615824332976,
+      "leakage_max_scaled": 0.17324025843699198,
+      "leakage_rms_scaled": 0.02367808822185053
+    }
+  },
+  "band_power_AE": {
+    "sgwb": {
+      "predicted": [
+        0.9893755974309117,
+        1.0033562641016325,
+        0.997327480431443,
+        1.009940658036013
+      ],
+      "measured": [
+        1.0072041186712086,
+        0.9652007159598534,
+        0.9813121940132588,
+        0.9756508423956717
+      ],
+      "sigma": [
+        0.01722156957262919,
+        0.015616292804242107,
+        0.016317700840304965,
+        0.01798774549372491
+      ],
+      "max_deviation_sigma": 2.4433166449987618,
+      "stationary_chi2_3dof": 3.4228954135562306,
+      "predicted_chi2_4dof": 11.63873568038348
+    },
+    "secondary_noise": {
+      "predicted": [
+        0.9931157634793157,
+        1.0019189687447294,
+        0.9984830550325965,
+        1.0064822127433588
+      ],
+      "measured": [
+        0.9615589570711622,
+        1.032909947832798,
+        0.9858691103609827,
+        1.044822535182913
+      ],
+      "sigma": [
+        0.014120162114610561,
+        0.01980300174335216,
+        0.017359370026309974,
+        0.015880596668121447
+      ],
+      "max_deviation_sigma": 2.4142872740114476,
+      "stationary_chi2_3dof": 18.7699001633696,
+      "predicted_chi2_4dof": 13.800563603535476
+    },
+    "galactic_foreground": {
+      "predicted": [
+        1.2340679766876974,
+        0.8529216650571554,
+        1.4075733433822875,
+        0.5054370148728597
+      ],
+      "measured": [
+        1.2081296793202765,
+        0.8391217825419623,
+        1.3719768139845252,
+        0.5047045219628504
+      ],
+      "sigma": [
+        0.02249566530279732,
+        0.01435307065836321,
+        0.0241039136828429,
+        0.008743771455709447
+      ],
+      "max_deviation_sigma": 1.476794593033237,
+      "stationary_chi2_3dof": 1876.569083646495,
+      "predicted_chi2_4dof": 4.441833272228628
+    },
+    "mixed": {
+      "predicted": [
+        1.0678241384345675,
+        0.9553327801573933,
+        1.1280143353428027,
+        0.8488287460652365
+      ],
+      "measured": [
+        1.0594578408617845,
+        0.9398416232389857,
+        1.1407495083815444,
+        0.8435921924745828
+      ],
+      "sigma": [
+        0.016196998844454167,
+        0.017953435919575808,
+        0.017320957850576645,
+        0.01594424111057025
+      ],
+      "max_deviation_sigma": 0.8628519347383867,
+      "stationary_chi2_3dof": 186.17062573626527,
+      "predicted_chi2_4dof": 1.659773714343432
+    }
+  },
+  "foreground_modulation_1mHz": {
+    "days": [
+      0.0,
+      15.0,
+      30.0,
+      45.0,
+      60.0,
+      75.0,
+      90.0,
+      105.0,
+      120.0,
+      135.0,
+      150.0,
+      165.0,
+      180.0,
+      195.0,
+      210.0,
+      225.0,
+      240.0,
+      255.0,
+      270.0,
+      285.0,
+      300.0,
+      315.0,
+      330.0,
+      345.0,
+      360.0
+    ],
+    "A": [
+      1.2271174602741604,
+      1.3048758570309276,
+      1.2917038615997303,
+      1.2031640113368167,
+      1.081229418366369,
+      0.9689669662268752,
+      0.8963801928181241,
+      0.8829822352107911,
+      0.939416679335704,
+      1.0561755870391012,
+      1.1966217401184314,
+      1.3097445337032059,
+      1.3537050268267696,
+      1.3132716678642147,
+      1.1956036826869203,
+      1.017413296115801,
+      0.8134705065706708,
+      0.6386413896256042,
+      0.531658250792826,
+      0.4984576348197585,
+      0.5418666246466779,
+      0.6651880348411178,
+      0.8440342401746982,
+      1.033691751535327,
+      1.194619350439377
+    ],
+    "E": [
+      1.2335096260215401,
+      1.2671239015382352,
+      1.2168010598854326,
+      1.1083612198982984,
+      0.9763234539358996,
+      0.8629095685442725,
+      0.8088016624116859,
+      0.8352395372522533,
+      0.9349461804230529,
+      1.0820383906779043,
+      1.2437496637626462,
+      1.3816025139766164,
+      1.4522790950511533,
+      1.4188934385371048,
+      1.276006632846971,
+      1.06381284351353,
+      0.8388873162289905,
+      0.6409197716015187,
+      0.5049160153470634,
+      0.4676183589396944,
+      0.5356713988932267,
+      0.6820830224191846,
+      0.8745590239108574,
+      1.0726260865274442,
+      1.2203202178554258
+    ]
+  },
+  "first_mixture_manifest": {
+    "schema": "lisa-observation-mixture-v1",
+    "time_grid_id": "ESA-CReMA-TCB-2038-01-01T00:00:00+0d",
+    "first_sample_index": 0,
+    "sample_rate_hz": 0.05,
+    "sample_count": 512,
+    "channels": [
+      "A",
+      "E",
+      "T"
+    ],
+    "observable": "fractional_frequency",
+    "calibration_ids": [
+      "A-FF-orthonormal",
+      "E-FF-orthonormal",
+      "T-FF-orthonormal"
+    ],
+    "samples_sha256": "4d3e8813a56653bed9cca993a849de7664f4af6199f4dc3f4ae7a82aab1b1e90",
+    "components": [
+      {
+        "name": "sgwb",
+        "samples_sha256": "693fcfa3cdef4b92a4669f22366e2e59168663a53e9362256cad007a44109e8d",
+        "latent": {
+          "schema": "lisa-sky-latent-v1",
+          "root_seed": 20270101,
+          "realization_id": 0,
+          "rng": "NumPy PCG64/SeedSequence(root, realization_id, node)",
+          "numpy_version": "2.3.5",
+          "strain_origin": "ephemeris coordinate origin",
+          "polarization_convention": "right-handed (u,v,k), k propagation",
+          "psd_convention": "total one-sided strain PSD, summed sky and polarizations",
+          "node_psd_fraction": "solid_angle_sr/(8*pi) per polarization",
+          "strain_sample_rate_hz": 0.5,
+          "strain_sample_count": 8192,
+          "strain_start_s": -2000.0,
+          "positive_band_hz": [
+            0.00030517578125,
+            0.0059814453125
+          ],
+          "total_strain_psd_sha256": "ea45dcfd4ba2ab6cacbb072e4abc9653a61eb7a19e0b612995e4e4933a2306d8",
+          "sky_sha256": "b6fb6c0a3019d219fd92a4aff080ec916e9304b5d21379d81a229adb48bfc216",
+          "sky_nodes": 32
+        }
+      },
+      {
+        "name": "secondary_noise",
+        "samples_sha256": "01bd960301581bdea0c472182f3dfea408c7edc8caf98b98c46bb38dcc4b1a04",
+        "latent": {
+          "schema": "lisa-secondary-latent-v1",
+          "root_seed": 20270102,
+          "realization_id": 0,
+          "rng": "NumPy PCG64/SeedSequence(root, realization_id, 0, noise domain)",
+          "numpy_version": "2.3.5",
+          "drivers": [
+            "OMS_12",
+            "OMS_21",
+            "OMS_13",
+            "OMS_31",
+            "OMS_23",
+            "OMS_32",
+            "TM_12",
+            "TM_21",
+            "TM_13",
+            "TM_31",
+            "TM_23",
+            "TM_32"
+          ],
+          "psd_convention": "one-sided fractional frequency per Hz",
+          "sample_rate_hz": 0.5,
+          "sample_count": 8192,
+          "start_s": -2000.0,
+          "positive_band_hz": [
+            0.00030517578125,
+            0.0059814453125
+          ],
+          "driver_psd_sha256": "d4c876017b0764a8acc01dbbdc24ed0d4d79f64ad29d89a7f4f17fb39d4a7262"
+        }
+      },
+      {
+        "name": "galactic_foreground",
+        "samples_sha256": "2af973b1addcd5df5d1313db46fdc4efc471ca7e4444697a0b272ba874b13105",
+        "latent": {
+          "schema": "lisa-anisotropic-sky-latent-v1",
+          "root_seed": 20270103,
+          "realization_id": 0,
+          "rng": "NumPy PCG64/SeedSequence(root, realization_id, node, anisotropic domain)",
+          "numpy_version": "2.3.5",
+          "strain_origin": "ephemeris coordinate origin",
+          "polarization_convention": "right-handed (u,v,k), k propagation",
+          "psd_convention": "total one-sided strain PSD, summed sky and polarizations",
+          "node_psd_fraction": "power fraction/2 per polarization",
+          "strain_sample_rate_hz": 0.5,
+          "strain_sample_count": 8192,
+          "strain_start_s": -2000.0,
+          "positive_band_hz": [
+            0.00030517578125,
+            0.0059814453125
+          ],
+          "total_strain_psd_sha256": "395eebe88369898d9c8a40b23dd7c7975eeca2b8eb14d6cb51510107881b4ffe",
+          "sky_sha256": "21d570247219f492927e782a4db7ea63ac782e12c2e952736e365247e3c197b4",
+          "sky_nodes": 96
+        }
+      }
+    ]
+  },
+  "runtime_s": 211.1431651380044,
+  "peak_rss_kib": 136680
+}
