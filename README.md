@@ -105,4 +105,5 @@ strain PSD and sky quadrature, seeded independent polarization/direction
 draws, and native frozen or moving geometry projection. It retains the
 latent origin, band, sample grid and SHA-256 identities. The bounded
 qualification is described in [stochastic sky validation](docs/STOCHASTIC_SKY_VALIDATION.md).
-Signal-only, noise-only and mixed records are covered in [signal and noise observations](docs/SIGNAL_NOISE_MIXTURE.md).
+Signal-only, noise-only and mixed records are covered in [signal and noise observations](docs/SIGNAL_NOISE_MIXTURE.md),
+and the Galactic foreground in [orbital modulation](docs/GALACTIC_FOREGROUND.md).

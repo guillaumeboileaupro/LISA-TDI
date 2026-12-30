@@ -606,4 +606,5 @@ as not positive definite; the width needed for one day was not measured.
 
 The kernel is about 2.4 times faster on this model: contiguous projection and
 accumulation, bit-identical, and merged path terms, which change results by at
-most 2.2e-16 of the scaled covariance. These are local results; CI is pending.
+most 2.2e-16 of the scaled covariance. CI passed on
+[PR #33](https://github.com/guillaumeboileaupro/LISA-TDI/pull/33), [normal CI 52835927543](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52835927543), [ESA CI 52835927512](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52835927512).
