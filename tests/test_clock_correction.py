@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Sideband clock correction against nested equations and clock cancellation."""
+from dataclasses import replace
 import os
 import unittest
 
 import numpy as np
 
 from lisa_tdi.optical_links import LINKS
+from lisa_tdi.retarded import TabulatedDelays
 from lisa_tdi.spectral_secondary import (SPLIT_CARRIER_CHANNELS,SPLIT_SIDEBAND_CHANNELS as P,
-    SidebandCalibration,SplitCarrierCalibration,split_carrier_block,split_carrier_model)
+    BeatnoteDrift,SidebandCalibration,SplitCarrierCalibration,split_carrier_block,split_carrier_model)
 from test_compiled_response import AET,BASIS,HAS_NATIVE,RATE,TAU,XYZ,fourier_operator,observation,table
 
 BUDGET=dict(max_working_bytes=64_000_000,max_terms=2_000_000_000)
@@ -34,7 +36,13 @@ def calibration(rate=np.zeros(6),clock=np.zeros(3)):
 
 
 def nested(f,t,generation,rate,cal):
-    gain=dict(zip(ROWS,cal.clock_gains));ratio=dict(zip(MOSAS,cal.optical_ratios))
+    d=cal.drift
+    rates=dict(zip(ROWS,d.clock_gain_rates if d else (0.,)*30));origin=d.reference_s if d else 0.
+    known=1. if d and d.tracked else 0.
+    base=dict(zip(ROWS,cal.clock_gains))
+    gain=lambda name,t:(base[name]+rates[name]*(t-origin))[:,None]
+    used=lambda name,t:(base[name]+known*rates[name]*(t-origin))[:,None]
+    ratio=dict(zip(MOSAS,cal.optical_ratios))
     m=dict(zip(MOSAS,cal.modulation_ratios))
 
     def x(name,t):
@@ -53,7 +61,7 @@ def nested(f,t,generation,rate,cal):
             y=delay(lambda u:beam(a[::-1],u),a,t)
         else:
             y=beam(adjacent(a),t)+x(f"backlink_{a}",t)
-        y=y-beam(a,t)+x(f"oms_{kind}_{a}",t)-gain[f"{kind}_{a}"]*x(f"clock_{a[0]}",t)
+        y=y-beam(a,t)+x(f"oms_{kind}_{a}",t)-gain(f"{kind}_{a}",t)*x(f"clock_{a[0]}",t)
         return y-2*ratio[a]*x(f"tm_{a}",t) if kind=="tmi" else y
 
     def eta(a,t):
@@ -76,20 +84,26 @@ def nested(f,t,generation,rate,cal):
 
     # Clock coupling of eta written from beatnotes, not from native terms:
     # REF minus TMI gains, and the retained-laser REF combination.
-    def coupling(a):
+    def receiver(a,t):
+        y=-used(f"sci_{a}",t)-(used(f"ref_{a}",t)-used(f"tmi_{a}",t))/2
+        return y if a in RETAINED else y-(used(f"ref_{adjacent(a)}",t)-used(f"ref_{a}",t))/2
+
+    def sender(a,t):
         b=a[::-1]
-        half=lambda c:(gain[f"ref_{c}"]-gain[f"tmi_{c}"])/2
-        receiver,sender=-gain[f"sci_{a}"]-half(a),-half(b)
-        if a in RETAINED:
-            sender-=(gain[f"ref_{b}"]-gain[f"ref_{adjacent(b)}"])/2
-        else:
-            receiver-=(gain[f"ref_{adjacent(a)}"]-gain[f"ref_{a}"])/2
-        return receiver,sender
+        y=-(used(f"ref_{b}",t)-used(f"tmi_{b}",t))/2
+        return y-(used(f"ref_{b}",t)-used(f"ref_{adjacent(b)}",t))/2 if a in RETAINED else y
 
     def beam(path,t):
         a=f"{path[0]}{path[1]}"
         links=[f"{i}{j}" for i,j in zip(path,path[1:])]
-        remaining=coupling(a)[1]+sum(sum(coupling(b)) for b in links[1:])
+        # Couplings at the emission epochs of the remaining path.
+        remaining=0.;u=t
+        for n,b in enumerate(links):
+            l=LINKS.index(b[::-1])
+            if n:
+                remaining=remaining+receiver(b,u)
+            u=u-(TAU[l]+rate[l]*u)
+            remaining=remaining+sender(b,u)
         y=eta(a,t)-remaining*difference(a,t)
         return y if len(path)==2 else y+delay(lambda u:beam(path[1:],u),a,t)
 
@@ -166,12 +180,74 @@ class ClockCorrectionTests(unittest.TestCase):
         self.assertLess(large,1e-4*uncorrected)
         print(f"clock rms per unit clock: uncorrected={uncorrected:.2e}, ideal={rms(ideal):.2e}, 1e-6 mismatch={large:.2e}")
 
+    def test_drifting_beatnotes_against_nested_equations(self):
+        rng=np.random.default_rng(13)
+        factor=(rng.standard_normal((11,57,58))+1j*rng.standard_normal((11,57,58)))*1e-20
+        csd=factor@factor.conj().transpose(0,2,1)
+        o=observation(AET);t=(o.first_sample_index+np.arange(o.geometry.used_samples))*4.
+        constant=SidebandCalibration(rng.uniform(-.3,.3,30),rng.uniform(.8,1.2,6),rng.uniform(.2,.5,6))
+        seen=set()
+        for tracked in (True,False):
+            # Exaggerated rates: order-one gain changes over the record.
+            cal=replace(constant,drift=BeatnoteDrift(rng.uniform(-.01,.01,30),37.,tracked))
+            for generation in (1,2):
+                h=np.einsum("ab,ftbc->ftac",BASIS,np.stack([nested(v,t,generation,RATE,cal) for v in self.f]))
+                h=np.einsum("it,fta->fia",fourier_operator(o),h.reshape(11,-1,57))
+                ref=np.einsum("fia,fab,fjb->ij",h,csd,h.conj()).real
+                got=run(o,self.f,factor,cal,generation=generation)
+                sd=np.sqrt(np.diag(ref));error=np.max(abs(got.covariance-ref)/sd[:,None]/sd)
+                self.assertLess(error,3e-12)
+                print(f"drifting beatnotes TDI-{generation} tracked={tracked}: full-CSD error={error:.3e}")
+            seen.add(got.response_sha256)
+            block=run(o,self.f,factor,cal,block=((1,2),(0,1)))
+            np.testing.assert_array_equal(block.covariance,got.covariance[block.row_slice,block.column_slice])
+        self.assertEqual(len(seen),2)
+        zero=run(o,self.f,factor,replace(constant,drift=BeatnoteDrift((0.,)*30,37.,True)))
+        np.testing.assert_array_equal(zero.covariance,run(o,self.f,factor,constant).covariance)
+
+    def test_drift_residual_orders(self):
+        """Tracked linear drift cancels in TDI-2 up to arm-length rates."""
+        o=observation(XYZ);w=np.zeros((11,57));w[:,36:39]=1.
+        base=calibration()
+        rates=np.zeros(30);rates[:6]=np.array([1.,-2.,1.5,.7,-1.1,2.2])*1e-6
+        rates[6:12]=np.array([.5,-.4,-.5,.8,.4,-.8])*1e-6;rates[12:18]=rates[6:12]
+        # Sideband and carrier beatnotes drift together on static arms.
+        rates[18:24]=rates[:6];rates[24:30]=rates[6:12]
+        equal=TabulatedDelays(np.array([-200.,1000.]),np.full((2,6),8.3),np.zeros((2,6)))
+        def rms(tracked,generation,delays,reference=100.,scale=1.):
+            cal=replace(base,drift=BeatnoteDrift(scale*rates,reference,tracked))
+            c=split_carrier_model(o,delays,self.f,w,calibration=cal,primitive_channels=P,grid_zero_s=0.,
+                generation=generation,model_id="drift",spectral_measure_id="clock",**BUDGET).covariance
+            return np.sqrt(np.max(np.diag(c)))
+        static=table(np.zeros(6))
+        first,second=rms(True,1,equal),rms(True,2,equal)
+        self.assertGreater(first,1e-6)
+        self.assertLess(second,1e-12)
+        # Each arm is crossed at delays with equal sums in both TDI-2 beams,
+        # so linear drift also cancels for unequal static arms.
+        self.assertGreater(rms(True,1,static),1e-6)
+        self.assertLess(rms(True,2,static),1e-12)
+        # What remains is the drift times the arm-length change rate.
+        slow,fast=rms(True,2,table(RATE/10)),rms(True,2,table(RATE))
+        self.assertAlmostEqual(fast/slow,10.,delta=.05)
+        self.assertLess(abs(rms(True,2,table(RATE),scale=2.)/fast-2),1e-3)
+        self.assertLess(fast,1e-2*first)
+        # A frozen correction degrades with the age of its beatnotes.
+        old,new=rms(False,2,static,reference=-1e6),rms(False,2,static,reference=-1e5)
+        self.assertAlmostEqual(old/new,10.,delta=.05)
+        self.assertGreater(new,1e3*fast)
+        print(f"drift clock residual per unit clock: TDI-1 equal arms={first:.2e}, TDI-2 static={rms(True,2,static):.2e}, "
+              f"TDI-2 moving={fast:.2e}, frozen 1e5 s old={new:.2e}")
+
     def test_invalid_calibration_and_order(self):
         cal=calibration();o=observation(AET);w=np.ones((11,57))
         for bad in ((cal.clock_gains[:18],cal.optical_ratios,cal.modulation_ratios),
                     (cal.clock_gains,cal.optical_ratios,np.zeros(6)),
                     (cal.clock_gains,cal.optical_ratios,())):
             with self.assertRaises(ValueError):SidebandCalibration(*bad)
+        for bad in (((0.,)*18,0.,True),((0.,)*30,np.inf,True),((0.,)*30,0.,1)):
+            with self.assertRaises(ValueError):BeatnoteDrift(*bad)
+        with self.assertRaises(ValueError):replace(cal,drift=(0.,)*30)
         with self.assertRaises(ValueError):run(o,self.f,w,cal,channels=SPLIT_CARRIER_CHANNELS)
         with self.assertRaises(ValueError):run(o,self.f,w[:,:39],cal)
 

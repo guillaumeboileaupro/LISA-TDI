@@ -26,7 +26,7 @@ from lisa_tdi.native_broadband import NativeGeometry
 from lisa_tdi.optical_links import LINKS
 from lisa_tdi.retarded import TabulatedDelays
 from lisa_tdi.spectral_secondary import (SPLIT_CARRIER_CHANNELS as P,
-    SPLIT_SIDEBAND_CHANNELS as PS, SidebandCalibration, SplitCarrierCalibration,
+    SPLIT_SIDEBAND_CHANNELS as PS, BeatnoteDrift, SidebandCalibration, SplitCarrierCalibration,
     split_carrier_block, split_carrier_model)
 from finite_secondary_covariance_pilot import (BASIS, BEAMS, CADENCE, DAYS, FIRST, QUADRATURE,
     SAMPLES, direct_fourier, normalized_error, observation as reduced_observation)
@@ -75,6 +75,39 @@ def sideband_weights(f,weights):
     return np.concatenate((weights,modulation,*readout),axis=1)
 
 
+def drift_budget(o,tab,f,weights,times,options,perfect,gains,m):
+    """Clock residual when beatnotes drift with the orbital Doppler rate.
+
+    Free-running lasers: SCI beatnotes follow minus the light-time rate, so
+    their drift is minus its derivative; REF and TMI stay constant. A lock
+    or frequency plan would redistribute and possibly increase this drift.
+    The frozen case extrapolates it linearly from beatnotes measured earlier.
+    """
+    span = 600.
+    if tab.times_s[-1]-tab.times_s[0] < span:
+        span = tab.times_s[-1]-tab.times_s[0]
+    ends = np.array([tab.times_s[0],tab.times_s[0]+span])
+    change = np.array([np.diff(tab.at(x[::-1],ends)[1])[0]/span for x in MOSAS])
+    reverse = [MOSAS.index(x[::-1]) for x in MOSAS]
+    local = np.array(CALIBRATION.optical_ratios)
+    rates = np.zeros(30)
+    rates[:6] = -change*local[reverse]
+    rates[18:24] = -change*(local[reverse]+m[reverse])
+    clock = sideband_weights(f,weights)*np.char.startswith(np.array(PS),"clock")
+
+    def ratio(age,tracked):
+        cal = SidebandCalibration(gains,CALIBRATION.optical_ratios,m,
+            drift=BeatnoteDrift(rates,float(times[0]-age),tracked))
+        c = np.diag(split_carrier_model(o,tab,f,clock,**(options|dict(calibration=cal))).covariance)/perfect
+        return {ch:float(np.max(c[[x[1]==ch for x in o.row_labels]])) for ch in o.channels}
+    ages = {"1_hour":3600.,"1_day":86400.,"10_days":864000.}
+    tracked = {k:ratio(v,True) for k,v in ages.items()}
+    assert max(max(v.values()) for v in tracked.values()) < 1e-6
+    return dict(max_abs_gain_rate_per_s=float(np.max(abs(rates))),
+        max_abs_beatnote_drift_hz_per_s=float(np.max(abs(rates))*CARRIER_HZ),
+        tracked_clock_residual=tracked,frozen_clock_residual={k:ratio(v,False) for k,v in ages.items()})
+
+
 def clock_corrected_budget(o,tab,f,weights,times,fractions):
     """Diagonal noise relative to the same instrument with perfect clocks.
 
@@ -115,6 +148,7 @@ def clock_corrected_budget(o,tab,f,weights,times,fractions):
     uncorrected = {ch:v/(1-v) for ch,v in fractions["clock"].items()}
     return dict(relative_to="same noise without clock terms, diagonal maxima",
         before_correction=dict(clock=uncorrected),after_correction=ratio,
+        drift=drift_budget(o,tab,f,weights,times,options,perfect,gains,m),
         other_noise_relative_change=unchanged,max_abs_doppler_rate=float(np.max(abs(rates))))
 
 
@@ -281,7 +315,7 @@ def run(directory):
     coarse = quadrature(QUADRATURE//2)
     epochs = [epoch(day,direct,native,f,weights,coarse) for day in DAYS]
     return dict(model="split SCI/REF/TMI carriers, eta, TDI-2 AET, ESA CReMA 2.0",
-        limitations="illustrative levels, synthetic constant beatnotes and correlations, perfect ranging, no locking or filtering",
+        limitations="illustrative levels, synthetic beatnotes (constant, or linear in time in the drift budget) and correlations, perfect ranging, no locking or filtering",
         band_hz=list(BAND),quadrature_midpoints=QUADRATURE,laser_asd_hz=LASER_ASD_HZ,
         displacement_asd_m=DISPLACEMENT,acceleration_asd=ACCELERATION,clock_flicker=CLOCK_FLICKER,
         epochs=epochs,elapsed_s=time.perf_counter()-started,

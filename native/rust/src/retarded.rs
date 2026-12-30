@@ -234,6 +234,19 @@ pub struct LinkResponse{
     pub local:[Vec<(usize,f64)>;6],
     pub delayed:[Vec<(usize,f64)>;6],
     pub telescope:Option<Box<Telescope>>,
+    pub drift:Option<Box<Drift>>,
+}
+
+/// Linear drift of a telescoped response, per second from reference_s on the
+/// delay table's time axis. Every rate acts at the retarded epoch where its
+/// term is evaluated. coupling holds the rates known to the correction: the
+/// true ones when it follows the measured beatnotes, zero when it is frozen.
+#[derive(Clone,Debug,PartialEq)]
+pub struct Drift{
+    pub reference_s:f64,
+    pub local:[Vec<(usize,f64)>;6],
+    pub delayed:[Vec<(usize,f64)>;6],
+    pub telescope:Telescope,
 }
 
 /// Correction of a spacecraft-common noise q by differential measurements.
@@ -254,27 +267,34 @@ pub struct Telescope{
 impl LinkResponse{
     fn links()->Self{
         Self{drivers:6,local:std::array::from_fn(|l|vec![(l,1.)]),
-             delayed:std::array::from_fn(|_|Vec::new()),telescope:None}
+             delayed:std::array::from_fn(|_|Vec::new()),telescope:None,drift:None}
     }
     /// Reduced six OMS plus six TM drivers.
     pub fn secondary()->Self{
         Self{drivers:12,local:std::array::from_fn(|l|vec![(l,1.),(6+l,1.)]),
-             delayed:std::array::from_fn(|l|vec![(6+REVERSE[l],1.)]),telescope:None}
+             delayed:std::array::from_fn(|l|vec![(6+REVERSE[l],1.)]),telescope:None,drift:None}
     }
     pub(crate) fn validate(&self)->Result<(),Error>{
-        if self.drivers==0 || self.local.iter().chain(&self.delayed).flatten()
-            .chain(self.telescope.iter().flat_map(|t|t.local.iter().chain(&t.delayed)).flatten())
-            .any(|&(a,c)|a>=self.drivers || !c.is_finite()) ||
-            self.telescope.iter().flat_map(|t|&t.coupling).any(|c|!c.0.is_finite()||!c.1.is_finite()){
+        let telescopes=||self.telescope.iter().map(|t|&**t).chain(self.drift.iter().map(|d|&d.telescope));
+        if self.drivers==0 || (self.drift.is_some() && self.telescope.is_none())
+            || self.drift.iter().any(|d|!d.reference_s.is_finite())
+            || self.local.iter().chain(&self.delayed)
+                .chain(self.drift.iter().flat_map(|d|d.local.iter().chain(&d.delayed)))
+                .chain(telescopes().flat_map(|t|t.local.iter().chain(&t.delayed)))
+                .flatten().any(|&(a,c)|a>=self.drivers || !c.is_finite())
+            || telescopes().flat_map(|t|&t.coupling).any(|c|!c.0.is_finite()||!c.1.is_finite()){
             return Err(Error::InvalidInput);
         }
         Ok(())
     }
     /// Exact number of retarded terms emitted per reception sample.
     pub(crate) fn terms_per_sample(&self,generation:usize)->Result<usize,Error>{
+        let count=|l:usize|self.local[l].len()+self.delayed[l].len()
+            +self.telescope.as_ref().map_or(0,|t|t.local[l].len()+t.delayed[l].len())
+            +self.drift.as_ref().map_or(0,|d|d.local[l].len()+d.delayed[l].len()
+                +d.telescope.local[l].len()+d.telescope.delayed[l].len());
         Ok(paths(generation)?.iter().flatten().flat_map(|b|b.iter().take(4*generation))
-            .map(|&l|self.local[l].len()+self.delayed[l].len()
-                +self.telescope.as_ref().map_or(0,|t|t.local[l].len()+t.delayed[l].len())).sum())
+            .map(|&l|count(l)).sum())
     }
 }
 
@@ -298,12 +318,24 @@ fn visit_terms(delays:&DelayTable<'_>,grid:SampleGrid,first_sample:usize,count:u
                 // Coupling still ahead of each step: its sender, then every
                 // later receiver and sender.
                 let mut ahead=[0.;8];
-                if let Some(t)=&inputs.telescope{
+                if let Some(c)=&inputs.telescope{
+                    // Node epochs are only needed for drifting couplings.
+                    let mut epoch=[0.;9];
+                    if let Some(d)=&inputs.drift{
+                        let mut offset=0.;
+                        epoch[0]=t-d.reference_s;
+                        for p in 0..len{
+                            offset+=delays.at(beam[p],t-offset)?.0;
+                            epoch[p+1]=t-offset-d.reference_s;
+                        }
+                    }
+                    let rate=|l:usize|inputs.drift.as_ref().map_or((0.,0.),|d|d.telescope.coupling[l]);
                     let mut total=0.;
                     for p in (0..len).rev(){
-                        total+=t.coupling[beam[p]].1;
+                        let l=beam[p];
+                        total+=c.coupling[l].1+rate(l).1*epoch[p+1];
                         ahead[p]=total;
-                        total+=t.coupling[beam[p]].0;
+                        total+=c.coupling[l].0+rate(l).0*epoch[p];
                     }
                 }
                 for (p,&link) in beam.iter().take(len).enumerate(){
@@ -311,6 +343,11 @@ fn visit_terms(delays:&DelayTable<'_>,grid:SampleGrid,first_sample:usize,count:u
                     for &(a,c) in &inputs.local[link]{emit(i,channel,a,offset,amplitude*c)?;}
                     if let Some(t)=&inputs.telescope{
                         for &(a,c) in &t.local[link]{emit(i,channel,a,offset,-amplitude*ahead[p]*c)?;}
+                    }
+                    if let Some(d)=&inputs.drift{
+                        let elapsed=t-offset-d.reference_s;
+                        for &(a,c) in &d.local[link]{emit(i,channel,a,offset,amplitude*elapsed*c)?;}
+                        for &(a,c) in &d.telescope.local[link]{emit(i,channel,a,offset,-amplitude*ahead[p]*elapsed*c)?;}
                     }
                     if p+1<len || !inputs.delayed[link].is_empty() || inputs.telescope.is_some(){
                         let (tau,rate)=delays.at(link,t-offset)?;
@@ -320,6 +357,11 @@ fn visit_terms(delays:&DelayTable<'_>,grid:SampleGrid,first_sample:usize,count:u
                         for &(a,c) in &inputs.delayed[link]{emit(i,channel,a,offset,amplitude*c)?;}
                         if let Some(t)=&inputs.telescope{
                             for &(a,c) in &t.delayed[link]{emit(i,channel,a,offset,-amplitude*ahead[p]*c)?;}
+                        }
+                        if let Some(d)=&inputs.drift{
+                            let elapsed=t-offset-d.reference_s;
+                            for &(a,c) in &d.delayed[link]{emit(i,channel,a,offset,amplitude*elapsed*c)?;}
+                            for &(a,c) in &d.telescope.delayed[link]{emit(i,channel,a,offset,-amplitude*ahead[p]*elapsed*c)?;}
                         }
                     }
                 }

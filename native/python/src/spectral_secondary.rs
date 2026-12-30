@@ -55,27 +55,40 @@ pub fn secondary_factor_covariance<'py>(py:Python<'py>,times:Vec<f64>,delays:Vec
 /// Fixed calibration: signed clock gains and 6 optical ratios. With 18 gains
 /// and no modulation ratio, clocks are uncorrected (39 primitives). With 30
 /// gains and 6 modulation ratios, sidebands correct them (57 primitives).
+/// drift: 30 gain rates per second, reference time, and whether the
+/// correction follows the drift.
 #[pyfunction]
+#[pyo3(signature=(times,delays,rates,start_s,cadence_s,generation,aet,segment_samples,overlap_samples,
+    segment_count,window,detrend_mean,bins,frequencies,rank,measure,clock_gains,optical_ratios,
+    modulation_ratios,ranges,max_working_bytes,max_terms,drift=None))]
 pub fn split_carrier_covariance<'py>(py:Python<'py>,times:Vec<f64>,delays:Vec<[f64;6]>,
     rates:Vec<[f64;6]>,start_s:f64,cadence_s:f64,generation:usize,aet:bool,
     segment_samples:usize,overlap_samples:usize,segment_count:usize,window:&str,
     detrend_mean:bool,bins:Vec<usize>,frequencies:Vec<f64>,rank:usize,measure:&[u8],
     clock_gains:Vec<f64>,optical_ratios:[f64;6],modulation_ratios:Vec<f64>,
-    ranges:Vec<(usize,usize)>,max_working_bytes:usize,max_terms:usize)
+    ranges:Vec<(usize,usize)>,max_working_bytes:usize,max_terms:usize,
+    drift:Option<(Vec<f64>,f64,bool)>)
     ->PyResult<Bound<'py,PyBytes>>{
-    let response=eta(&clock_gains,&optical_ratios,&modulation_ratios)?;
+    let response=eta(&clock_gains,&optical_ratios,&modulation_ratios,drift)?;
     pack_bytes(py,times,delays,rates,start_s,cadence_s,generation,aet,segment_samples,
         overlap_samples,segment_count,window,detrend_mean,bins,frequencies,rank,measure,
         response,ranges,max_working_bytes,max_terms)
 }
 
-fn eta(gains:&[f64],optical:&[f64;6],modulation:&[f64])->PyResult<LinkResponse>{
+fn eta(gains:&[f64],optical:&[f64;6],modulation:&[f64],drift:Option<(Vec<f64>,f64,bool)>)->PyResult<LinkResponse>{
     let shape=||PyValueError::new_err("expected 18 gains, or 30 gains with 6 modulation ratios");
     if modulation.is_empty(){
+        if drift.is_some(){return Err(shape());}
         split_carrier::eta_response(gains.try_into().map_err(|_|shape())?,optical)
     }else{
-        split_carrier::clock_corrected_response(gains.try_into().map_err(|_|shape())?,optical,
-            modulation.try_into().map_err(|_|shape())?)
+        let gains=gains.try_into().map_err(|_|shape())?;
+        let modulation=modulation.try_into().map_err(|_|shape())?;
+        match drift{
+            None=>split_carrier::clock_corrected_response(gains,optical,modulation),
+            Some((rates,reference_s,tracked))=>split_carrier::drifting_response(gains,optical,modulation,
+                rates.as_slice().try_into().map_err(|_|PyValueError::new_err("expected 30 gain rates"))?,
+                reference_s,tracked),
+        }
     }.map_err(|e|PyValueError::new_err(format!("native split carrier response: {e:?}")))
 }
 

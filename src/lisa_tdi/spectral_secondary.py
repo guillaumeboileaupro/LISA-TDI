@@ -65,6 +65,26 @@ def _calibration(self,**sizes):
 
 
 @dataclass(frozen=True)
+class BeatnoteDrift:
+    """Linear drift: gains(t) = clock_gains + clock_gain_rates (t - reference_s).
+
+    clock_gain_rates: 30 rates in 1/s, ordered as the gains. reference_s is
+    on the delay table's time axis. Gains act at retarded epochs. tracked
+    selects a correction following the drifting beatnotes, as measured
+    beatnotes allow; otherwise its weights keep their reference values.
+    """
+    clock_gain_rates: tuple[float, ...]
+    reference_s: float
+    tracked: bool
+
+    def __post_init__(self):
+        _calibration(self,clock_gain_rates=30)
+        if type(self.tracked) is not bool or not np.isfinite(self.reference_s):
+            raise ValueError("explicit finite reference time and tracking choice required")
+        object.__setattr__(self,"reference_s",float(self.reference_s))
+
+
+@dataclass(frozen=True)
 class SidebandCalibration:
     """Carrier plus SCI/REF sideband calibration, enabling clock correction.
 
@@ -72,12 +92,16 @@ class SidebandCalibration:
     beatnote offsets include the received modulation frequency difference.
     modulation_ratios: six modulation over nominal optical frequencies.
     MOSA order and all other conventions follow SplitCarrierCalibration.
+    drift optionally makes the 30 gains linear in time.
     """
     clock_gains: tuple[float, ...]
     optical_ratios: tuple[float, ...]
     modulation_ratios: tuple[float, ...]
+    drift: BeatnoteDrift | None = None
 
     def __post_init__(self):
+        if self.drift is not None and not isinstance(self.drift,BeatnoteDrift):
+            raise ValueError("expected an explicit BeatnoteDrift")
         _calibration(self,clock_gains=30,optical_ratios=6,modulation_ratios=6)
         if min(self.optical_ratios+self.modulation_ratios)<=0:
             raise ValueError("positive optical and modulation ratios required")
@@ -275,8 +299,8 @@ def split_carrier_model(observation,delays,frequencies_hz,integrated_measure,*,c
     With SidebandCalibration, measures have the 57 SPLIT_SIDEBAND_CHANNELS
     and differential sideband measurements remove clock noise along every
     TDI path. Sideband readout and modulation noise enter through that
-    correction. Ranging, filtering and locking are not modelled, and
-    calibration is constant in time.
+    correction. Its gains may drift linearly. Ranging, filtering and
+    locking are not modelled.
     """
     return _spectral_secondary(observation,delays,frequencies_hz,integrated_measure,
         grid_zero_s=grid_zero_s,generation=generation,model_id=model_id,
@@ -359,6 +383,10 @@ def _spectral_secondary(observation,delays,frequencies_hz,integrated_weights,*,
         digest.update(b"split-sideband-clock-corrected-v1" if modulation else b"split-carrier-eta-spectral-v1")
         values=(*calibration.clock_gains,*calibration.optical_ratios,*modulation)
         digest.update(struct.pack(f"<{len(values)}d",*values))
+        drift=getattr(calibration,"drift",None)
+        if drift is not None:
+            digest.update(b"linear-beatnote-drift-v1")
+            digest.update(struct.pack("<31d?",*drift.clock_gain_rates,drift.reference_s,drift.tracked))
     args=(delays.times_s.tolist(),delays.light_times_s.tolist(),delays.light_time_rates.tolist(),
         start,cadence,generation,observation.channels==("A","E","T"),s.segment_samples,
         s.overlap_samples,s.segment_count,s.window,s.detrend_mean,list(g.bins),f.tolist())
@@ -371,7 +399,9 @@ def _spectral_secondary(observation,delays,frequencies_hz,integrated_weights,*,
             raise RuntimeError("native split carrier primitive identity mismatch")
         raw=lisa_tdi_native.split_carrier_covariance(*args,w.shape[2] if factor else 0,
             packed if factor else w.tobytes(),list(calibration.clock_gains),
-            list(calibration.optical_ratios),list(modulation),[] if block is None else list(block),budget-size,terms)
+            list(calibration.optical_ratios),list(modulation),
+            [] if block is None else list(block),budget-size,terms,
+            None if drift is None else (list(drift.clock_gain_rates),drift.reference_s,drift.tracked))
         if block is None:
             return SpectralSecondaryModel(*identity,raw)
         return SpectralSecondaryBlock(*identity,*block,raw)
