@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Direct finite observation covariance of independent OMS/TM spectral modes."""
+"""Direct finite observation covariance of independent or correlated OMS/TM modes."""
 from dataclasses import dataclass
 import hashlib
 import struct
@@ -132,6 +132,13 @@ def spectral_secondary_covariance_block(observation,delays,frequencies_hz,integr
     geometry must be used for every tile. No independence or sparsity
     approximation is imposed.
     """
+    return _spectral_secondary(observation,delays,frequencies_hz,integrated_weights,
+        grid_zero_s=grid_zero_s,generation=generation,model_id=model_id,
+        spectral_measure_id=spectral_measure_id,max_working_bytes=max_working_bytes,
+        max_terms=max_terms,block=_ranges(observation,left,right))
+
+
+def _ranges(observation,left,right):
     if not isinstance(observation,TimeVaryingFourierContract):
         raise ValueError("explicit global observation required")
     total=observation.geometry.sampling.segment_count
@@ -140,14 +147,48 @@ def spectral_secondary_covariance_block(observation,delays,frequencies_hz,integr
             any(type(v) is not int for v in x) or x[0]<0 or x[1]<=0 or x[0]+x[1]>total):
             raise ValueError("segment range must be (first,count) within global observation")
         return tuple(x)
-    return _spectral_secondary(observation,delays,frequencies_hz,integrated_weights,
+    return interval(left),interval(right)
+
+
+def _primitive_order(channels):
+    if not isinstance(channels,(tuple,list)) or tuple(channels)!=SECONDARY_CHANNELS:
+        raise ValueError("factor rows must follow the explicit SECONDARY_CHANNELS ordering")
+
+
+def spectral_secondary_factor_model(observation,delays,frequencies_hz,integrated_factors,*,
+        primitive_channels,grid_zero_s,generation,model_id,spectral_measure_id,
+        max_working_bytes,max_terms):
+    """Project a caller-supplied complex primitive CSD factor through TDI.
+
+    B has shape (positive frequency, 12 ordered primitives, independent
+    mode count), with B B^H = S(f) df in fractional-frequency squared.
+    S_ab = E[x_a x_b*] / Hz, for the +i 2 pi f t harmonic convention;
+    independent real and imaginary quadratures each have unit variance.
+    B contains sqrt-integrated-power amplitudes, not PSDs or a CSD matrix.
+    Rectangular and rank-deficient factors are accepted without regularization.
+    The caller owns the physical spectrum, factorization, units and band.
+    This propagates the reduced OMS/TM measurement topology only.
+    """
+    _primitive_order(primitive_channels)
+    return _spectral_secondary(observation,delays,frequencies_hz,integrated_factors,
         grid_zero_s=grid_zero_s,generation=generation,model_id=model_id,
         spectral_measure_id=spectral_measure_id,max_working_bytes=max_working_bytes,
-        max_terms=max_terms,block=(interval(left),interval(right)))
+        max_terms=max_terms,block=None,factor=True)
+
+
+def spectral_secondary_factor_block(observation,delays,frequencies_hz,integrated_factors,*,
+        primitive_channels,left,right,grid_zero_s,generation,model_id,spectral_measure_id,
+        max_working_bytes,max_terms):
+    """Exact rectangular block for the same global complex factor measure."""
+    _primitive_order(primitive_channels)
+    return _spectral_secondary(observation,delays,frequencies_hz,integrated_factors,
+        grid_zero_s=grid_zero_s,generation=generation,model_id=model_id,
+        spectral_measure_id=spectral_measure_id,max_working_bytes=max_working_bytes,
+        max_terms=max_terms,block=_ranges(observation,left,right),factor=True)
 
 
 def _spectral_secondary(observation,delays,frequencies_hz,integrated_weights,*,
-        grid_zero_s,generation,model_id,spectral_measure_id,max_working_bytes,max_terms,block):
+        grid_zero_s,generation,model_id,spectral_measure_id,max_working_bytes,max_terms,block,factor=False):
     if (not isinstance(observation, TimeVaryingFourierContract) or
         observation.observable is not Observable.FRACTIONAL_FREQUENCY or
         observation.channels not in (("X","Y","Z"),("A","E","T")) or
@@ -155,9 +196,16 @@ def _spectral_secondary(observation,delays,frequencies_hz,integrated_weights,*,
         raise ValueError("explicit fractional-frequency XYZ/AET observation and directed delays required")
     if (not isinstance(frequencies_hz,np.ndarray) or frequencies_hz.ndim != 1 or
         not frequencies_hz.size or frequencies_hz.dtype.kind not in "fiu" or
-        not isinstance(integrated_weights,np.ndarray) or integrated_weights.dtype.kind not in "fiu" or
-        integrated_weights.shape != (len(frequencies_hz),12)):
-        raise ValueError("expected frequency vector and ordered twelve-driver numeric weights")
+        not isinstance(integrated_weights,np.ndarray)):
+        raise ValueError("expected a real frequency vector and a numeric measure array")
+    if factor:
+        if (integrated_weights.dtype.kind not in "fciu" or integrated_weights.ndim!=3 or
+            integrated_weights.shape[:2]!=(len(frequencies_hz),len(SECONDARY_CHANNELS)) or
+            integrated_weights.shape[2]<=0):
+            raise ValueError("expected (frequency, twelve primitives, positive mode count) complex factor")
+    elif (integrated_weights.dtype.kind not in "fiu" or
+          integrated_weights.shape!=(len(frequencies_hz),len(SECONDARY_CHANNELS))):
+        raise ValueError("expected ordered twelve-driver real numeric weights")
     budget = _budget(max_working_bytes)
     terms = _budget(max_terms)
     model_id = _identity(model_id)
@@ -170,13 +218,23 @@ def _spectral_secondary(observation,delays,frequencies_hz,integrated_weights,*,
         raise ValueError("invalid local reception grid")
     # Account for temporary conversion and native decoded numeric inputs;
     # caller-owned arrays and Python object/list overhead are not this budget.
-    size = 8*13*len(frequencies_hz)
-    if 2*size > budget:
+    size = 8*len(frequencies_hz)+(16 if factor else 8)*integrated_weights.size
+    if (3 if factor else 2)*size > budget:
         raise MemoryError("spectral input conversion exceeds numeric budget")
     f = np.ascontiguousarray(frequencies_hz,dtype="<f8")
-    w = np.ascontiguousarray(integrated_weights,dtype="<f8")
+    w = np.ascontiguousarray(integrated_weights,dtype="<c16" if factor else "<f8")
     frequency_hash = hashlib.sha256(f.tobytes()).hexdigest()
-    weight_hash = hashlib.sha256(w.tobytes()).hexdigest()
+    if factor:
+        # Keep the factor byte input for native decoding. Include the
+        # representation and shape in the identity rather than pretending
+        # equivalent CSD factorizations have identical input provenance.
+        packed=w.tobytes()
+        measure_digest=hashlib.sha256(b"direct-secondary-complex-factor-v1")
+        measure_digest.update(struct.pack("<Q",w.shape[2]))
+        measure_digest.update(packed)
+        weight_hash=measure_digest.hexdigest()
+    else:
+        weight_hash = hashlib.sha256(w.tobytes()).hexdigest()
     digest = hashlib.sha256()
     for array in (delays.times_s,delays.light_times_s,delays.light_time_rates):
         digest.update(np.asarray(array,dtype="<f8",order="C").tobytes())
@@ -185,9 +243,17 @@ def _spectral_secondary(observation,delays,frequencies_hz,integrated_weights,*,
     digest.update(b"direct-secondary-spectral-v1")
     args=(delays.times_s.tolist(),delays.light_times_s.tolist(),delays.light_time_rates.tolist(),
         start,cadence,generation,observation.channels==("A","E","T"),s.segment_samples,
-        s.overlap_samples,s.segment_count,s.window,s.detrend_mean,list(g.bins),f.tolist(),w.tolist())
+        s.overlap_samples,s.segment_count,s.window,s.detrend_mean,list(g.bins),f.tolist())
     identity=(observation,model_id,spectral_measure_id,SECONDARY_CHANNELS,len(f),
               frequency_hash,weight_hash,digest.hexdigest())
+    if factor:
+        from lisa_tdi_native import secondary_factor_covariance
+        raw=secondary_factor_covariance(*args,w.shape[2],packed,
+            [] if block is None else list(block),budget-size,terms)
+        if block is None:
+            return SpectralSecondaryModel(*identity,raw)
+        return SpectralSecondaryBlock(*identity,*block,raw)
+    args=(*args,w.tolist())
     if block is None:
         from lisa_tdi_native import secondary_mode_covariance
         raw=secondary_mode_covariance(*args,budget-size,terms)

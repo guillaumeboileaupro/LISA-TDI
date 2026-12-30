@@ -10,7 +10,9 @@ from gw_core.time_varying_fourier import observe_time_varying_fourier
 from gw_core.contracts import SampleAxis
 from gw_core.spectral_provenance import EmpiricalSampling
 from gw_core.stationary_fourier import FourierGeometry
-from lisa_tdi.spectral_secondary import spectral_secondary_model,spectral_secondary_covariance_block
+from lisa_tdi.spectral_secondary import (spectral_secondary_model,spectral_secondary_covariance_block,
+    spectral_secondary_factor_model,spectral_secondary_factor_block)
+from lisa_tdi.compiled_response import SECONDARY_CHANNELS
 from lisa_tdi.retarded import TabulatedDelays
 from test_compiled_response import HAS_NATIVE,XYZ,AET,BASIS,TAU,RATE,observation,table,fourier_operator
 from test_secondary_response import BEAMS,REVERSE
@@ -134,6 +136,101 @@ class DirectSpectralTests(unittest.TestCase):
         self.assertGreater(np.max(abs(expected)/sd_l[:,None]/sd_r[None,:]),.01)
         print(f"distant block: full dimension={o.dimension}, tile={block.covariance.shape}, "
               f"output_bytes={block.covariance.nbytes}, budget=200000, time_s={seconds:.6g}, scaled_error={err:.3e}")
+
+    def test_complex_primitive_factors_against_independent_csd(self):
+        f=np.linspace(.001,.125,31)
+        rng=np.random.default_rng(128)
+        # Diagonal residual powers plus a nontrivial complex shared mode.
+        # Driver-level cross spectra preserve OMS and TM auto powers.
+        powers=rng.uniform(.1,2.,(len(f),12))*1e-40
+        share=np.linspace(.05,.65,12)
+        phase=np.exp(1j*2*np.pi*f[:,None]*np.linspace(-8.,8.,12))
+        factor=np.zeros((len(f),12,13),complex)
+        a=np.arange(12)
+        factor[:,a,a]=np.sqrt(powers*(1-share))
+        factor[:,:,12]=np.sqrt(powers*share)*phase
+        csd=factor@factor.conj().transpose(0,2,1)
+        np.testing.assert_allclose(csd[:,a,a],powers,rtol=2e-15,atol=0.)
+        self.assertGreater(np.max(abs(csd.imag)),1e-42)
+        for gen in (1,2):
+            for channels in (XYZ,AET):
+                o=observation(channels)
+                options=dict(primitive_channels=SECONDARY_CHANNELS,grid_zero_s=0.,
+                    generation=gen,model_id="correlated affine fixture",
+                    spectral_measure_id="controlled OMS/TM complex factor",**BUDGET)
+                got=spectral_secondary_factor_model(o,table(RATE),f,factor,**options)
+                # Independent affine paths, windowing and full CSD contraction,
+                # not the native H B complex mixing or a projected Gaussian draw.
+                h=oracle_modes(o,f,np.ones_like(powers),gen,RATE)
+                ref=np.einsum("fia,fab,fjb->ij",h,csd,h.conj()).real
+                sd=np.sqrt(np.diag(ref));err=np.max(abs(got.covariance-ref)/sd[:,None]/sd[None,:])
+                self.assertLess(err,3e-12)
+                wrong=np.einsum("fia,fab,fjb->ij",h,csd.conj(),h.conj()).real
+                self.assertGreater(np.max(abs(wrong-ref)/sd[:,None]/sd[None,:]),.01)
+                b=spectral_secondary_factor_block(o,table(RATE),f,factor,left=(0,1),right=(1,2),**options)
+                self.assertTrue(b.matches(got))
+                np.testing.assert_array_equal(b.covariance,got.covariance[b.row_slice,b.column_slice])
+                bt=spectral_secondary_factor_block(o,table(RATE),f,factor,left=(1,2),right=(0,1),**options)
+                np.testing.assert_array_equal(bt.covariance,b.covariance.T)
+                self.assertFalse(b.matches(spectral_secondary_factor_model(
+                    o,table(RATE),f,factor.conj(),**options)))
+                print(f"correlated TDI-{gen} {channels}: scaled full-CSD error={err:.3e}")
+        # Invariant under independent phase rotations of columns. Input
+        # provenance is intentionally distinct even when the CSD agrees.
+        rotated=factor*np.exp(1j*np.linspace(-1.,1.,13))[None,None,:]
+        other=spectral_secondary_factor_model(o,table(RATE),f,rotated,**options)
+        self.assertFalse(b.matches(other))
+        np.testing.assert_allclose(other.covariance/sd[:,None]/sd[None,:],
+                                   got.covariance/sd[:,None]/sd[None,:],rtol=3e-13,atol=3e-13)
+        x=rng.standard_normal((16,3))*1e-20
+        obs=observe_time_varying_fourier(x,o,**BUDGET)
+        norm=ref/sd[:,None]/sd[None,:];z=obs.coefficients/sd
+        expected=.5*(len(z)*np.log(2*np.pi)+2*np.log(sd).sum()+np.linalg.slogdet(norm)[1]+z@np.linalg.solve(norm,z))
+        nll_error=abs(got.nll(obs,**BUDGET)-expected)
+        self.assertLess(nll_error,1e-8)
+        print(f"correlated affine joint NLL error={nll_error:.3e}")
+
+    def test_factor_diagonal_rank_and_invalid_measure(self):
+        o=observation(AET);f=np.linspace(.001,.12,7)
+        w=np.ones((len(f),12))*1e-40
+        diagonal=np.zeros((len(f),12,12),complex);a=np.arange(12)
+        diagonal[:,a,a]=np.sqrt(w)
+        options=dict(primitive_channels=SECONDARY_CHANNELS,grid_zero_s=0.,generation=2,
+            model_id="factor limits",spectral_measure_id="controlled factor",**BUDGET)
+        def run(factors,**kw):
+            return spectral_secondary_factor_model(o,table(RATE),f,factors,**(options|kw))
+        got=run(diagonal)
+        np.testing.assert_array_equal(got.covariance,model(o,f,w).covariance)
+        # A highly singular CSD factor is admissible without diagonal jitter.
+        rank1=diagonal[:,:,:1]+1j*diagonal[:,:,1:2]
+        singular=run(rank1)
+        h=oracle_modes(o,f,np.ones_like(w),2,RATE)
+        csd=rank1@rank1.conj().transpose(0,2,1)
+        ref=np.einsum("fia,fab,fjb->ij",h,csd,h.conj()).real
+        scale=np.max(np.diag(ref))
+        np.testing.assert_allclose(singular.covariance/scale,ref/scale,atol=2e-12,rtol=2e-12)
+        zero=run(np.zeros_like(rank1))
+        self.assertTrue(np.all(zero.covariance==0.))
+        with self.assertRaises(ValueError):
+            zero.nll(observe_time_varying_fourier(np.zeros((16,3)),o,**BUDGET),**BUDGET)
+        infinite=diagonal.copy();infinite[0,0,0]=complex(1.,np.inf)
+        for bad in (diagonal[:,:,0],diagonal[:,:11],diagonal[:,:,:0],
+                    diagonal[::-1]*np.nan,infinite):
+            with self.assertRaises(ValueError):run(bad)
+        with self.assertRaises(ValueError):run(diagonal,primitive_channels=SECONDARY_CHANNELS[::-1])
+        with self.assertRaises(MemoryError):run(diagonal,max_working_bytes=64)
+        with self.assertRaises(ValueError):run(diagonal,max_terms=1)
+        # Binding must also reject truncated packed factors independently
+        # of the Python public shape guard.
+        from lisa_tdi_native import secondary_factor_covariance
+        d=table(RATE);g=o.geometry;s=g.sampling
+        args=(d.times_s.tolist(),d.light_times_s.tolist(),d.light_time_rates.tolist(),
+            o.first_sample_index*4.,4.,2,True,s.segment_samples,s.overlap_samples,s.segment_count,
+            s.window,s.detrend_mean,list(g.bins),f.tolist(),12)
+        with self.assertRaises(ValueError):
+            secondary_factor_covariance(*args,diagonal.tobytes()[:-1],[],16_000_000,50_000_000)
+        with self.assertRaises(MemoryError):
+            secondary_factor_covariance(*args,diagonal.tobytes(),[],64,50_000_000)
 
     def test_independent_components_and_invalid_measure(self):
         o=observation(AET);f=np.linspace(.001,.125,20);w=np.ones((len(f),12))*1e-40

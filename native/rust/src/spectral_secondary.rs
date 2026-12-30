@@ -123,6 +123,63 @@ impl<'a,'b> Side<'a,'b>{
     }
 }
 
+/// Integrated positive-frequency driver measure. A factor is stored in
+/// frequency, primitive driver, independent mode, real/imaginary order.
+/// Its product B B^H is the integrated one-sided primitive CSD.
+#[derive(Clone,Copy)]
+enum Measure<'a>{
+    Independent(&'a [[f64;DRIVERS]]),
+    Factor{rank:usize,values:&'a [f64]},
+}
+impl Measure<'_>{
+    fn validate(&self,n:usize)->Result<(),Error>{
+        match self{
+            Self::Independent(w) if w.len()==n &&
+                w.iter().flatten().all(|v|v.is_finite() && *v>=0.)=>Ok(()),
+            Self::Factor{rank,values} if *rank>0 &&
+                values.len()==mul(mul(mul(n,DRIVERS)?,*rank)?,2)? &&
+                values.iter().all(|v|v.is_finite())=>Ok(()),
+            _=>Err(Error::InvalidInput),
+        }
+    }
+    fn factor_bytes(&self,l:usize,r:usize,symmetric:bool)->Result<usize,Error>{
+        match self{
+            Self::Independent(_)=>Ok(0),
+            Self::Factor{rank,..}=>mul(mul(add(l,if symmetric{0}else{r})?,*rank)?,16),
+        }
+    }
+    fn per_mode(&self,l:usize,r:usize,symmetric:bool,cells:usize)->Result<usize,Error>{
+        match self{
+            Self::Independent(_)=>mul(cells,DRIVERS*2),
+            Self::Factor{rank,..}=>{
+                let rows=add(l,if symmetric{0}else{r})?;
+                add(mul(mul(rows,*rank)?,DRIVERS*8)?,mul(cells,mul(*rank,4)?)?)
+            }
+        }
+    }
+}
+
+// B is a caller-provided factor in fractional-frequency units; H is the
+// complex retarded Fourier response to unit primitive modes. No CSD
+// factorization, projection onto a PSD cone, or physical correlation model
+// is performed by this geometry layer.
+fn mix(spec:&SideSpec<'_>,projected:&[f64],factor:&[f64],rank:usize,
+       out:&mut [f64]){
+    for (i,row) in out.chunks_exact_mut(2*rank).enumerate(){
+        for k in 0..rank{
+            let(mut re,mut im)=(0.,0.);
+            for a in 0..DRIVERS{
+                let(hr,hi)=(projected[spec.index(i,a,0)],projected[spec.index(i,a,1)]);
+                let j=2*(a*rank+k);
+                let(br,bi)=(factor[j],factor[j+1]);
+                re+=hr*br-hi*bi;
+                im+=hr*bi+hi*br;
+            }
+            row[2*k]=re;row[2*k+1]=im;
+        }
+    }
+}
+
 /// Full dense covariance; exactly the same kernel as a tile covering all
 /// segments. Preserves the existing ordering and accumulation arithmetic.
 pub fn covariance(delays:&DelayTable<'_>,start_s:f64,cadence_s:f64,generation:usize,
@@ -142,14 +199,41 @@ pub fn covariance_block(delays:&DelayTable<'_>,start_s:f64,cadence_s:f64,generat
     aet:bool,geometry:&Geometry<'_>,frequencies:&[f64],weights:&[[f64;DRIVERS]],
     left:SegmentRange,right:SegmentRange,max_working_bytes:usize,max_terms:usize)
     ->Result<Vec<f64>,Error>{
+    covariance_modes(delays,start_s,cadence_s,generation,aet,geometry,frequencies,
+        Measure::Independent(weights),left,right,max_working_bytes,max_terms)
+}
+
+/// Exact covariance for a complex rectangular factor of the integrated CSD
+/// at each frequency. Independent quadratures have unit variance. The rank
+/// is the number of columns supplied (not an inferred numerical rank).
+pub fn covariance_factor(delays:&DelayTable<'_>,start_s:f64,cadence_s:f64,generation:usize,
+    aet:bool,geometry:&Geometry<'_>,frequencies:&[f64],rank:usize,factors:&[f64],
+    max_working_bytes:usize,max_terms:usize)->Result<Vec<f64>,Error>{
+    let all=SegmentRange{first:0,count:geometry.segment_count};
+    covariance_factor_block(delays,start_s,cadence_s,generation,aet,geometry,frequencies,rank,
+        factors,all,all,max_working_bytes,max_terms)
+}
+
+pub fn covariance_factor_block(delays:&DelayTable<'_>,start_s:f64,cadence_s:f64,generation:usize,
+    aet:bool,geometry:&Geometry<'_>,frequencies:&[f64],rank:usize,factors:&[f64],
+    left:SegmentRange,right:SegmentRange,max_working_bytes:usize,max_terms:usize)
+    ->Result<Vec<f64>,Error>{
+    covariance_modes(delays,start_s,cadence_s,generation,aet,geometry,frequencies,
+        Measure::Factor{rank,values:factors},left,right,max_working_bytes,max_terms)
+}
+
+fn covariance_modes(delays:&DelayTable<'_>,start_s:f64,cadence_s:f64,generation:usize,
+    aet:bool,geometry:&Geometry<'_>,frequencies:&[f64],measure:Measure<'_>,
+    left:SegmentRange,right:SegmentRange,max_working_bytes:usize,max_terms:usize)
+    ->Result<Vec<f64>,Error>{
     let d=geometry.dimensions().map_err(shared_error)?;
     let count=d.used_samples;
+    measure.validate(frequencies.len())?;
     if !start_s.is_finite() || !cadence_s.is_finite() || cadence_s<=0. ||
-       !matches!(generation,1|2) || frequencies.is_empty() || frequencies.len()!=weights.len() ||
+       !matches!(generation,1|2) || frequencies.is_empty() ||
        !frequencies.iter().all(|&f|f.is_finite() && f>0. && f<=0.5/cadence_s) ||
        frequencies.windows(2).any(|p|p[0]>=p[1]) ||
-       weights.iter().flatten().any(|&v|!v.is_finite()||v<0.) ||
-       count as u128>(1u128<<53){
+        count as u128>(1u128<<53){
         return Err(Error::InvalidInput);
     }
     let last=start_s+cadence_s*(count-1) as f64;
@@ -162,28 +246,49 @@ pub fn covariance_block(delays:&DelayTable<'_>,start_s:f64,cadence_s:f64,generat
     let cells=mul(l.rows,rs.rows)?;
     // Budget all numeric scratch before allocation; the two side buffers
     // are absent for an identical diagonal interval.
-    let bytes=add(add(l.bytes()?,if let Some(spec)=&r{spec.bytes()?}else{0})?,mul(cells,16)?)?;
+    let bytes=sum(&[l.bytes()?,if let Some(spec)=&r{spec.bytes()?}else{0},
+        mul(cells,16)?,measure.factor_bytes(l.rows,rs.rows,symmetric)?])?;
     if bytes>max_working_bytes{return Err(Error::Allocation);}
     let prep=add(l.entries,if symmetric{0}else{rs.entries})?;
-    let per_mode=sum(&[l.per_mode()?,if symmetric{0}else{rs.per_mode()?},mul(cells,DRIVERS*2)?])?;
+    let per_mode=sum(&[l.per_mode()?,if symmetric{0}else{rs.per_mode()?},measure.per_mode(l.rows,rs.rows,symmetric,cells)?])?;
     if add(prep,mul(frequencies.len(),per_mode)?)?>max_terms{return Err(Error::InvalidInput);}
     let mut ls=Side::new(&l,delays,start_s,cadence_s,generation)?;
     let mut right_side=match &r{Some(spec)=>Some(Side::new(spec,delays,start_s,cadence_s,generation)?),None=>None};
     let mut result=zeros(cells)?;
     let mut correction=zeros(cells)?;
-    for (&f,w) in frequencies.iter().zip(weights){
+    let (mut mixed_l,mut mixed_r)=match measure{
+        Measure::Independent(_)=>(Vec::new(),Vec::new()),
+        Measure::Factor{rank,..}=>(zeros(mul(mul(l.rows,rank)?,2)?)?,
+            if symmetric{Vec::new()}else{zeros(mul(mul(rs.rows,rank)?,2)?)?}),
+    };
+    for (node,&f) in frequencies.iter().enumerate(){
         let lp=ls.project(f,aet)?;
         let rp=match &mut right_side{Some(side)=>Some(side.project(f,aet)?),None=>None};
         let rp=rp.as_ref().unwrap_or(&lp);
-        let norm=w.map(f64::sqrt);
+        let norm=match measure{
+            Measure::Independent(w)=>w[node].map(f64::sqrt),
+            Measure::Factor{rank,values}=>{
+                let stride=2*DRIVERS*rank;let factor=&values[node*stride..(node+1)*stride];
+                mix(&l,&lp,factor,rank,&mut mixed_l);
+                if !symmetric{mix(rs,rp,factor,rank,&mut mixed_r);}
+                [0.;DRIVERS]
+            },
+        };
+        let mr=if symmetric{&mixed_l}else{&mixed_r};
         for i in 0..l.rows{
             for j in (if symmetric{i}else{0})..rs.rows{
                 let mut v=0.;
-                for a in 0..DRIVERS{
-                    let scale=norm[a];
-                    let (ir,ii)=(lp[l.index(i,a,0)]*scale,lp[l.index(i,a,1)]*scale);
-                    let (jr,ji)=(rp[rs.index(j,a,0)]*scale,rp[rs.index(j,a,1)]*scale);
-                    v+=ir*jr+ii*ji;
+                match measure{
+                    Measure::Independent(_)=>for a in 0..DRIVERS{
+                        let scale=norm[a];
+                        let (ir,ii)=(lp[l.index(i,a,0)]*scale,lp[l.index(i,a,1)]*scale);
+                        let (jr,ji)=(rp[rs.index(j,a,0)]*scale,rp[rs.index(j,a,1)]*scale);
+                        v+=ir*jr+ii*ji;
+                    },
+                    Measure::Factor{rank,..}=>for k in 0..rank{
+                        let a=2*(i*rank+k);let b=2*(j*rank+k);
+                        v+=mixed_l[a]*mr[b]+mixed_l[a+1]*mr[b+1];
+                    },
                 }
                 let k=i*rs.rows+j;
                 let x=v-correction[k];let next=result[k]+x;
@@ -219,6 +324,32 @@ mod tests{
         let far=covariance_block(&delays,80.,4.,2,true,&long,&f,&w,left,last,200_000,20_000_000).unwrap();
         assert_eq!(far.len(),24*24);
         assert!(far.iter().any(|&v|v!=0.));
+    }
+
+    #[test]
+    fn complex_factor_limits_and_rectangular_tiles(){
+        let t=[-100.,1000.];let tau=[[8.1,8.2,8.3,8.4,8.5,8.6];2];let rate=[[0.;6];2];
+        let delays=DelayTable::new(&t,&tau,&rate).unwrap();
+        let g=Geometry{segment_samples:8,overlap_samples:4,segment_count:2,
+            window:Window::PeriodicHann,detrend_mean:true,bins:&[1,3]};
+        let f=[0.009,0.041,0.073];
+        // Real diagonal factor is the independent model with squared amplitudes.
+        let mut diagonal=vec![0.;f.len()*DRIVERS*DRIVERS*2];
+        for n in 0..f.len(){for a in 0..DRIVERS{
+            diagonal[2*(n*DRIVERS*DRIVERS+a*DRIVERS+a)]=1.;
+        }}
+        let independent=covariance(&delays,80.,4.,2,true,&g,&f,&[[1.;12];3],2_000_000,20_000_000).unwrap();
+        let factor=covariance_factor(&delays,80.,4.,2,true,&g,&f,DRIVERS,&diagonal,2_000_000,20_000_000).unwrap();
+        assert_eq!(factor,independent);
+        // Nontrivial imaginary phase and unequal amplitudes, rank one.
+        let complex:Vec<f64>=(0..f.len()*DRIVERS*2).map(|i|(i%7) as f64/7.).collect();
+        let c=covariance_factor(&delays,80.,4.,2,true,&g,&f,1,&complex,2_000_000,20_000_000).unwrap();
+        let left=SegmentRange{first:0,count:1};let right=SegmentRange{first:1,count:1};
+        let tile=covariance_factor_block(&delays,80.,4.,2,true,&g,&f,1,&complex,left,right,2_000_000,20_000_000).unwrap();
+        for i in 0..12{for j in 0..12{assert_eq!(tile[i*12+j].to_bits(),c[i*24+j+12].to_bits());}}
+        assert!(covariance_factor(&delays,80.,4.,2,true,&g,&f,0,&[],2_000_000,20_000_000).is_err());
+        assert!(covariance_factor(&delays,80.,4.,2,true,&g,&f,1,&complex[..complex.len()-1],2_000_000,20_000_000).is_err());
+        assert_eq!(covariance_factor(&delays,80.,4.,2,true,&g,&f,1,&complex,64,20_000_000),Err(Error::Allocation));
     }
 
     #[test]
