@@ -250,3 +250,43 @@ not measured or calibrated LISA primitive coherence. The complete split
 inter-spacecraft/reference/test-mass measurement model, laser/clock/ranging
 drivers, wider near-null bands and block/sparse factorization remain open
 within the original TDI-04.1f.2b task.
+
+
+#### Recorded complex primitive-factor qualification
+
+[PR #24](https://github.com/guillaumeboileaupro/LISA-TDI/pull/24),
+[ordinary/native CI 52751915377](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52751915377)
+and [ESA CI 52751915387](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52751915387)
+passed: 15 Rust and 67 integration tests. See [measurements](results/correlated-secondary-spectral-crema.json).
+
+| Independent affine full-CSD comparison | Maximum scaled error |
+|---|---:|
+| TDI-1 XYZ | 5.335e-15 |
+| TDI-1 AET | 4.606e-15 |
+| TDI-2 XYZ | 6.290e-15 |
+| TDI-2 AET | 5.080e-15 |
+| Affine joint NLL absolute difference | 2.274e-13 |
+
+| CReMA over days 0, 91, 182, 273 (4096 midpoint nodes, 36 coordinates) | Result |
+|---|---:|
+| Maximum full-band scaled covariance error | 8.082e-14 |
+| Incorrect CSD conjugation control (range) | 0.19138..0.19464 |
+| Maximum preserved-auto-power relative error | 5.551e-16 |
+| Maximum residual/shared additivity error | 2.166e-16 |
+| Maximum 2048/4096-node scaled quadrature difference | 4.913e-7 |
+| Maximum joint NLL absolute difference | 4.547e-13 |
+| Maximum low-band scaled error (1..16 mHz) | 2.657e-12 |
+| Maximum upper-band scaled error (64..80 mHz) | 4.210e-12 |
+| Exact rectangular tile reconstruction | 0 (bit-identical) |
+| Dense calculation time per epoch | 0.235..0.269 s |
+| Block reconstruction time per epoch | 0.531..0.546 s |
+| Complex factor input (4096 x 12 x 13) | 10,223,616 bytes |
+| Dense / block numeric budgets | 64,000,000 / 40,000,000 bytes |
+
+Complete pilot elapsed time 24.58 s and peak RSS 138,400 KiB include
+both independent and correlated calculations and Python oracles, not an
+isolated native memory measurement. The illustrative calibrated autos
+and synthetic shared complex factor are distinct from in-flight coherence
+or a complete split OMS/TM/laser/clock/ranging instrument topology. The
+existing TDI-04.1f.2b full topology, wider near-null and remaining
+block/sparse scaling criteria are preserved, not closed.
