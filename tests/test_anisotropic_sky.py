@@ -39,6 +39,7 @@ class AnisotropicSkyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             power_weighted_sky(2*n, [1., 1., 1.])
 
+    @unittest.skipIf(not HAS_NATIVE, "native LISA extension not installed")
     def test_uniform_power_recovers_isotropic_response(self):
         sky = gauss_legendre_sky(4, 8)
         model, _ = geometry()
