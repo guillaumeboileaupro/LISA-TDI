@@ -12,7 +12,18 @@ pub use gw_rust::welch_statistics::Window;
 const DRIVERS:usize=12;
 
 #[derive(Clone,Copy)]
-struct Term{index:usize,relative_s:f64,weight:f64}
+struct Term{index:usize,offset_s:f64,weight:f64}
+
+// (cos, sin) of 2 pi f (index cadence), reduced modulo one cycle before
+// rounding: both product errors are recovered by fused multiply-add. The
+// result keeps binary64 accuracy however late the sample is in the record.
+fn reception_phasor(f:f64,index:f64,cadence_s:f64)->Result<(f64,f64),Error>{
+    let t=index*cadence_s;let dt=index.mul_add(cadence_s,-t);
+    let cycles=f*t;let rest=f.mul_add(t,-cycles)+f*dt;
+    if !cycles.is_finite() || !rest.is_finite(){return Err(Error::NonFinite);}
+    let (s,c)=(TAU*((cycles-cycles.round())+rest)).sin_cos();
+    Ok((c,s))
+}
 
 fn mul(a:usize,b:usize)->Result<usize,Error>{a.checked_mul(b).ok_or(Error::Allocation)}
 fn add(a:usize,b:usize)->Result<usize,Error>{a.checked_add(b).ok_or(Error::Allocation)}
@@ -66,7 +77,7 @@ impl<'a> SideSpec<'a>{
         add(mul(self.entries,std::mem::size_of::<Term>())?,mul(add(self.harmonic,self.shared)?,8)?)
     }
     fn per_mode(&self)->Result<usize,Error>{
-        sum(&[mul(self.entries,4)?,mul(self.harmonic,4)?,self.projection])
+        sum(&[mul(self.entries,4)?,mul(self.harmonic,7)?,self.projection])
     }
     fn index(&self,r:usize,a:usize,part:usize)->usize{
         let seg=r/(3*self.q);let o=(r/self.q)%3;let k=r%self.q;
@@ -75,6 +86,7 @@ impl<'a> SideSpec<'a>{
 }
 struct Side<'a,'b>{
     spec:&'a SideSpec<'b>,
+    cadence_s:f64,
     paths:Vec<Term>,
     response:Vec<f64>,
 }
@@ -90,24 +102,31 @@ impl<'a,'b> Side<'a,'b>{
         let mut paths=Vec::new();paths.try_reserve_exact(spec.entries).map_err(|_|Error::Allocation)?;
         visit_link_terms(delays,link,start_s,cadence_s,generation,spec.first_sample,spec.sample_count,
             |i,o,a,offset,weight|{
-                // Relative to the GLOBAL first reception, not a local tile.
-                // This is the common phase reference for all cross blocks.
-                let relative_s=(spec.first_sample+i) as f64*cadence_s-offset;
-                if !relative_s.is_finite() || !weight.is_finite(){return Err(Error::NonFinite);}
-                paths.push(Term{index:(i*3*n+o*n+a)*2,relative_s,weight});Ok(())
+                if !offset.is_finite() || !weight.is_finite(){return Err(Error::NonFinite);}
+                paths.push(Term{index:(i*3*n+o*n+a)*2,offset_s:offset,weight});Ok(())
             })?;
         if paths.len()!=spec.entries{return Err(Error::InvalidInput);}
-        Ok(Self{spec,paths,response:zeros(spec.harmonic)?})
+        Ok(Self{spec,cadence_s,paths,response:zeros(spec.harmonic)?})
     }
     fn project(&mut self,f:f64,aet:bool)->Result<Vec<f64>,Error>{
         let n=self.spec.drivers;
         self.response.fill(0.);
         for t in &self.paths{
-            let phase=TAU*f*t.relative_s;
+            let phase=-TAU*f*t.offset_s;
             if !phase.is_finite(){return Err(Error::NonFinite);}
             let (s,c)=phase.sin_cos();
             self.response[t.index]+=t.weight*c;
             self.response[t.index+1]+=t.weight*s;
+        }
+        // Paths cancel above on their own delays only. Adding the reception
+        // phase to every path instead would leave uncancelled rounding that
+        // grows with record time and dominates near TDI transfer nulls.
+        // It refers to the GLOBAL first reception, common to all tiles.
+        for (i,row) in self.response.chunks_exact_mut(6*n).enumerate(){
+            let (c,s)=reception_phasor(f,(self.spec.first_sample+i) as f64,self.cadence_s)?;
+            for z in row.chunks_exact_mut(2){
+                (z[0],z[1])=(z[0]*c-z[1]*s,z[0]*s+z[1]*c);
+            }
         }
         if aet{
             let (s6,s2,s3)=(6f64.sqrt(),2f64.sqrt(),3f64.sqrt());
@@ -311,6 +330,42 @@ pub fn covariance_modes(delays:&DelayTable<'_>,response:&LinkResponse,start_s:f6
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn reception_phase_stays_accurate_late_in_the_record(){
+        // f = 3/16 and cadence 1/4 are exact: the phase repeats every 64
+        // samples at any distance. 0.1 and 0.3 are not, but their reduced
+        // phase must still advance by one constant step.
+        for k in 0..64{
+            let a=reception_phasor(0.1875,k as f64,0.25).unwrap();
+            let b=reception_phasor(0.1875,((1u64<<40)+k) as f64,0.25).unwrap();
+            assert_eq!(a,b);
+        }
+        let (c1,s1)=reception_phasor(0.1,1.,0.3).unwrap();
+        for k in [1e3,1e6,1e9]{
+            let (c,s)=reception_phasor(0.1,k,0.3).unwrap();
+            let (cn,sn)=reception_phasor(0.1,k+1.,0.3).unwrap();
+            assert!((cn-(c*c1-s*s1)).abs()<2e-15 && (sn-(s*c1+c*s1)).abs()<2e-15);
+        }
+        assert!(reception_phasor(1e300,1e300,1.).is_err());
+    }
+
+    #[test]
+    fn static_null_does_not_fill_with_record_time(){
+        // Static unequal arms: a stationary response, so the same segment
+        // covariance at any record time, including at the TDI-2 null.
+        let t=[-1000.,4e8];let tau=[[8.2,8.2,8.3,8.3,8.4,8.4];2];let rate=[[0.;6];2];
+        let delays=DelayTable::new(&t,&tau,&rate).unwrap();
+        let g=Geometry{segment_samples:64,overlap_samples:0,segment_count:3_000_000,
+            window:Window::PeriodicHann,detrend_mean:true,bins:&[8]};
+        let at=|first|{let r=SegmentRange{first,count:1};
+            covariance_block(&delays,0.,2.,2,true,&g,&[2./(4.*8.3)],&[[1.;12]],r,r,4_000_000,40_000_000).unwrap()};
+        let (a,b)=(at(0),at(2_999_999));
+        for c in 0..3{
+            let power=|v:&[f64]|v[2*c*7]+v[(2*c+1)*7];
+            assert!((power(&b)/power(&a)-1.).abs()<1e-10,"{c} {:e} {:e}",power(&a),power(&b));
+        }
+    }
+
     #[test]
     fn rectangular_tiles_match_dense_and_admit_distant_ranges(){
         let t=[-100.,50000.];let tau=[[8.1,8.2,8.3,8.4,8.5,8.6];2];let rate=[[0.;6];2];

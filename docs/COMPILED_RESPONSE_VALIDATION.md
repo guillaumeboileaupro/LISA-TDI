@@ -464,7 +464,53 @@ constant. Age is the time between the reference gains and the first sample.
 | Frozen | 1 day | 5.5e-4 | 1.9e-3 | 5.7e-4 |
 | Frozen | 10 days | 0.055 | 0.19 | 0.057 |
 
-These are local results; CI is pending. The drift is linear even at 10 days,
+CI passed on [PR #29](https://github.com/guillaumeboileaupro/LISA-TDI/pull/29): [normal](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52781908984) and [ESA](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52781908986).
+The drift is linear even at 10 days,
 where the true Doppler curves. Tracking assumes exact knowledge of the
 beatnotes. Locked lasers and a frequency plan, which would change the drift
 rates, are not modelled.
+
+#### Near-null bands (TDI-04.1f.2b)
+
+TDI-2 transfer has nulls near n/(4 L), about every 30 mHz, deepest for even n.
+The kernel used to evaluate each path phase at its absolute time in the record.
+Rounding then differed between paths, did not cancel, and grew with record
+time. The kernel now sums paths on their own delays and applies the common
+reception phase afterwards, reduced modulo one cycle with fused multiply-add.
+Results change only at rounding level, so earlier covariances are no longer
+bit-identical.
+
+`scripts/near_null_pilot.py` compares both kernels with an independent
+80-bit transfer on four CReMA epochs. Maximum errors three days into a record:
+
+| Quantity | Previous kernel | Current kernel |
+|---|---:|---:|
+| Tone variance, seven nulls from 30 mHz to 0.96 Hz | 4.6e-8 | 6.5e-11 |
+| Tone variance, 1 mHz | 3.3e-10 | 5.1e-13 |
+| Tone variance, 0.1 mHz (T) | 4.6e-6 | 6.9e-8 |
+| Covariance, five-bin bands | 1.6e-9 | 8.9e-12 |
+| NLL, same bands | 7.8e-8 | 5.8e-11 |
+| Laser variance at nulls 2 and 8 | 36% | 0.044% |
+
+At the start of a record both kernels agree with the reference to 8.2e-10 at
+nulls and 1.4e-7 at 0.1 mHz. That remaining error is binary64 cancellation.
+[Measurements of the current kernel](results/near-null-bands-crema.json).
+
+Bands use 4096 s Hann segments at 0.5 Hz, around nulls 2 and 8 and in bins
+2..6 (0.5 to 1.5 mHz). They integrate neighbouring frequencies only: doubling
+the reach changes null bands by up to 0.20% and the low band by up to 5.9%,
+because T is so quiet there that distant leakage matters.
+
+Two consequences for likelihoods with these settings:
+
+- Do not use bin 1 with mean removal. Removing the mean of a Hann segment
+  leaves an unwindowed term in the real coordinate of bin 1. At least 99.75%
+  of its variance then comes from above bin 11.
+- At exact null tones, residual laser noise can exceed secondary noise (ratio
+  up to 7.7 on day 273, when the arms are nearly equal). This is the physical
+  TDI-2 residual from arm motion at the illustrative levels, not rounding.
+
+These are local results; CI is pending. The oracle shares the tabulated delays,
+so this tests arithmetic and not the ephemeris. Bands cover the reduced OMS/TM
+model; for split carriers only laser tones are tested near nulls. Block/sparse
+factorization remains open within TDI-04.1f.2b.
