@@ -204,3 +204,49 @@ for a tile.
 | Distant tile compute time | 0.000875 s |
 
 The complete four-epoch pilot took 24.13 s with 106,244 KiB peak RSS, including Python oracles and other qualification work. Numeric budgets are not process RSS bounds. Timing is runner-specific. The exact tile construction neither supplies a distributed scheduler implementation nor a scalable block factorization; it preserves all cross-correlations. Full calibrated multicomponent and full topology noise, wider near-null bands and the remaining block/sparse scaling gates are unchanged within TDI-04.1f.2b.
+
+
+#### Complex primitive spectral factors (reduced measurement topology)
+
+The correlated path retains the same twelve (OMS_ij, TM_ij) primitive
+rows in `SECONDARY_CHANNELS` sender-receiver order and the same exact
+geometry and finite-window coordinate semantics. The caller supplies
+a complex rectangular factor B(f), with shape (frequency, primitive,
+independent mode). Its product B B^H is the one-sided primitive spectral
+matrix integrated over the node's quadrature weight, in fractional-frequency
+squared. Factors have fractional-frequency amplitude units. No automatic
+CSD regularization, Cholesky factorization, change of physical units,
+factor-rank inference or numerical eigenvalue clipping is performed.
+
+For the positive-time convention exp(+i 2 pi f t), the finite real
+covariance is the sum over admitted nodes of Re[(H B)(H B)^H], where H
+is the complex retarded Fourier response including the finite window and
+the real coordinate ordering. Independent unit-variance real and imaginary
+quadratures give this normalization without an additional factor of two.
+Both dense and rectangular native paths mix one frequency at a time.
+The additional scratch is linear in tile-coordinate count times the
+explicit number of factor columns. Numeric input/decoded buffers, packing,
+path caches, mixing buffers and two output matrices are charged to the
+explicit budget; caller-owned arrays and Python object overhead are not
+process RSS bounds. Factor hashes include the representation and column
+count, so even algebraically equivalent but differently factored measures
+have distinct provenance. All original independent-weight APIs are retained.
+
+The affine test uses non-identical diagonal levels plus complex shared
+coherence and independently contracts the full Hermitian CSD with explicit
+affine retarded paths. It checks TDI-1/TDI-2, XYZ/AET, wrong-phase
+conjugation, rectangular block identity, column-phase invariance, the
+independent diagonal limit, rank-deficient and zero factors, strict
+likelihood, and invalid input/budget rejection.
+
+The CReMA pilot retains the original unequal illustrative Hartwig-model
+auto spectra obtained from pinned LISA-Noise, and adds a synthetic
+frequency-dependent shared mode preserving those auto spectra. Independent
+residual and shared contributions, full analytic CSD contraction,
+incorrect-conjugation control, low/upper band covariance, full joint NLL,
+2048/4096-node quadrature and exact tile assembly are compared at the four
+existing mission epochs. Correlations are controlled synthetic inputs,
+not measured or calibrated LISA primitive coherence. The complete split
+inter-spacecraft/reference/test-mass measurement model, laser/clock/ranging
+drivers, wider near-null bands and block/sparse factorization remain open
+within the original TDI-04.1f.2b task.

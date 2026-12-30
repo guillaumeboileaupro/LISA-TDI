@@ -5,7 +5,8 @@ Native geometry, LISA-Noise driver spectra, composed TDI response and
 GW-Core/Rust covariance. The NumPy code is an independent small dense and
 continuous-frequency quadrature oracle, not the production covariance path.
 The input levels are the illustrative unequal Hartwig-model ASDs, not
-in-flight noise measurements. No laser, clock or stochastic sky model.
+in-flight noise measurements. Correlated primitive modes are controlled
+synthetic fixtures preserving those auto spectra. No laser, clock or sky model.
 """
 import argparse
 import json
@@ -22,7 +23,8 @@ from gw_core.time_varying_fourier import (TimeVaryingFourierContract, apply_samp
     observe_time_varying_fourier, time_varying_fourier_model)
 from lisa_noise.directed_secondary import DirectedSecondaryNoise
 from lisa_tdi.compiled_response import compile_secondary_response, SECONDARY_CHANNELS
-from lisa_tdi.spectral_secondary import spectral_secondary_model,spectral_secondary_covariance_block
+from lisa_tdi.spectral_secondary import (spectral_secondary_model,spectral_secondary_covariance_block,
+    spectral_secondary_factor_model,spectral_secondary_factor_block)
 from lisa_tdi.ephemeris import GeometricDelays, read_esa_oem
 from lisa_tdi.native_broadband import NativeGeometry
 from lisa_tdi.optical_links import LINKS
@@ -169,6 +171,112 @@ def continuous_covariance(f, weights, times, terms, a):
 def normalized_error(a,b):
     sd = np.sqrt(np.diag(b))
     return float(np.max(abs(a-b)/sd[:,None]/sd[None,:]))
+
+
+def controlled_factors(f,weights):
+    """Synthetic cross-driver coherence; not a calibrated LISA correlation model.
+
+    Each driver retains its independently calibrated illustrative auto power.
+    A frequency-dependent complex shared column mixes OMS and TM; the other
+    columns are independent residuals. Every factor is dimensionally an
+    integrated fractional-frequency amplitude.
+    """
+    share=np.linspace(.05,.55,12)
+    delay=np.linspace(-7.5,7.5,12)
+    factors=np.zeros((len(f),12,13),complex)
+    index=np.arange(12)
+    factors[:,index,index]=np.sqrt(weights*(1-share))
+    factors[:,:,12]=np.sqrt(weights*share)*np.exp(2j*np.pi*f[:,None]*delay)
+    return factors
+
+
+def correlated_continuum_covariance(f,weights,times,terms,a):
+    """Independent full CSD contraction; no use of the native factor or H B.
+
+    Construct the signed cross-spectrum analytically from differences in
+    phase delays. Explicit diagonal autos are the original physical powers.
+    """
+    share=np.linspace(.05,.55,12)
+    offset=np.linspace(-7.5,7.5,12)
+    cov=np.zeros((len(a),len(a)))
+    conjugated=np.zeros_like(cov)
+    index=np.arange(12)
+    for k in range(0,len(f),128):
+        sl=slice(k,k+128)
+        h=exact_harmonics(f[sl],times,terms).reshape(-1,SAMPLES*3,12)
+        h=np.einsum("it,fta->fia",a,h)
+        cross=np.sqrt(weights[sl,:,None]*weights[sl,None,:])*np.sqrt(share[:,None]*share[None,:])
+        cross=cross*np.exp(2j*np.pi*f[sl,None,None]*(offset[:,None]-offset[None,:]))
+        cross[:,index,index]=weights[sl]
+        cov+=np.einsum("fia,fja->ij",h@cross,h.conj()).real
+        conjugated+=np.einsum("fia,fja->ij",h@cross.conj(),h.conj()).real
+    return cov,conjugated
+
+
+def correlated_qualification(o,tab,f,weights,coarse_f,coarse_weights,times,direct_terms,a,measured):
+    factors=controlled_factors(f,weights)
+    budget=dict(max_working_bytes=64_000_000,max_terms=1_000_000_000)
+    options=dict(primitive_channels=SECONDARY_CHANNELS,grid_zero_s=0.,generation=2,
+        model_id="CReMA correlated reduced OMS/TM",
+        spectral_measure_id="controlled shared complex mode; illustrative physical autos",**budget)
+    def model(nodes,fac):
+        return spectral_secondary_factor_model(o,tab,nodes,fac,**options)
+    started=time.perf_counter()
+    actual=model(f,factors)
+    seconds=time.perf_counter()-started
+    reference,wrong=correlated_continuum_covariance(f,weights,times,direct_terms,a)
+    error=normalized_error(actual.covariance,reference)
+    assert error<5e-10
+    sign_control=normalized_error(wrong,reference)
+    assert sign_control>1e-3
+    auto_error=float(np.max(abs(np.sum(abs(factors)**2,axis=2)/weights-1)))
+    assert auto_error<3e-15
+    coarse=model(coarse_f,controlled_factors(coarse_f,coarse_weights))
+    quad_error=normalized_error(coarse.covariance,actual.covariance)
+    assert quad_error<1e-4
+    ranges=((0,1),(1,2))
+    tile_options=options|dict(max_working_bytes=40_000_000)
+    reconstructed=np.empty_like(actual.covariance)
+    started=time.perf_counter()
+    for i,left in enumerate(ranges):
+        for right in ranges[i:]:
+            b=spectral_secondary_factor_block(o,tab,f,factors,left=left,right=right,**tile_options)
+            assert b.matches(actual)
+            reconstructed[b.row_slice,b.column_slice]=b.covariance
+            reconstructed[b.column_slice,b.row_slice]=b.covariance.T
+    block_seconds=time.perf_counter()-started
+    np.testing.assert_array_equal(reconstructed,actual.covariance)
+    # Independent residual component + coherent component are additive,
+    # including correlations between OMS and TM in the coherent component.
+    share=np.linspace(.05,.55,12)
+    residual=spectral_secondary_model(o,tab,f,weights*(1-share),grid_zero_s=0.,generation=2,
+        model_id="CReMA residual",spectral_measure_id="independent residual auto powers",**BUDGET)
+    shared=model(f,factors[:,:,12:])
+    component_error=normalized_error(residual.covariance+shared.covariance,actual.covariance)
+    assert component_error<5e-12
+    sd=np.sqrt(np.diag(reference))
+    z=measured.coefficients/sd
+    norm=reference/sd[:,None]/sd[None,:]
+    ref_nll=.5*(len(z)*np.log(2*np.pi)+2*np.log(sd).sum()+np.linalg.slogdet(norm)[1]
+                +z@np.linalg.solve(norm,z))
+    nll_error=abs(actual.nll(measured,**budget)-ref_nll)
+    assert nll_error<1e-7
+    # Compare exactly the same low and upper bands as the independent
+    # qualification. No extrapolation beyond the admitted 1..80 mHz model.
+    band_errors={}
+    for label,mask in (("low",f<=.016),("upper",f>=.064)):
+        ref,_=correlated_continuum_covariance(f[mask],weights[mask],times,direct_terms,a)
+        got=model(f[mask],factors[mask]).covariance
+        err=normalized_error(got,ref)
+        assert err<5e-9
+        band_errors[label]=err
+    return dict(full_band_covariance_error=error,quadrature_error=quad_error,
+        conjugated_csd_control_error=sign_control,auto_power_error=auto_error,
+        component_additivity_error=component_error,nll_error=float(nll_error),
+        compute_s=seconds,block_compute_s=block_seconds,block_reconstruction_error=0.,
+        band_errors=band_errors,factor_columns=factors.shape[2],factor_input_bytes=factors.nbytes,
+        numeric_budget_bytes=budget["max_working_bytes"],
+        block_numeric_budget_bytes=tile_options["max_working_bytes"])
 
 
 def covariance_for_epoch(day, direct, native, f, weights, coarse_f, coarse_weights):
@@ -322,7 +430,8 @@ def covariance_for_epoch(day, direct, native, f, weights, coarse_f, coarse_weigh
         by_channel={ch:float(np.max(abs(np.diag(got)[[r[1]==ch for r in o.row_labels]]/
             np.diag(ref)[[r[1]==ch for r in o.row_labels]]-1))) for ch in o.channels}
         band_errors[label]=dict(covariance_error=err,diagonal_by_channel=by_channel)
-    return dict(day=day,composed_delay_max_abs_s=float(delay_error),composed_jacobian_max_abs=float(jac_error),
+    correlated=correlated_qualification(o,tab,f,weights,coarse_f,coarse_weights,times,direct_terms,a,measured)
+    return dict(day=day,correlated_spectral=correlated,composed_delay_max_abs_s=float(delay_error),composed_jacobian_max_abs=float(jac_error),
                 continuum_geometry_covariance_error=geom_error,continuum_quadrature_error=quad_error,
                 coordinates=o.dimension,interpolation=metrics,
                 direct_spectral=dict(full_band_covariance_error=direct_error,quadrature_error=direct_quad_error,
@@ -344,6 +453,7 @@ def run(directory):
     coarse_f,coarse_weights = primitive_quadrature(QUADRATURE//2)
     epochs = [covariance_for_epoch(day,direct,native,f,weights,coarse_f,coarse_weights) for day in DAYS]
     return dict(model="reduced independent OMS/TM, illustrative Hartwig levels, ESA CReMA 2.0",
+                correlation_fixture="synthetic coherent primitive mode with preserved auto spectra; not in-flight calibration",
                 band_hz=list(BAND),sample_rate_hz=FS,segment_samples=8,overlap_samples=4,
                 quadrature_midpoints=QUADRATURE,probe_hz=[.001,.003,.008,.016],epochs=epochs,
                 elapsed_s=time.perf_counter()-start,peak_rss_kib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
