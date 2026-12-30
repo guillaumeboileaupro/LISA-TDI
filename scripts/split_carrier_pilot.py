@@ -7,8 +7,9 @@ intermediary equations term by term, with independently evaluated paths.
 
 Levels are illustrative constants stated below, NOT a mission calibration:
 beatnotes and correlations are synthetic, calibration is constant in time,
-clock noise is deliberately uncorrected (no sideband/ranging), and laser
-locking and onboard filtering are absent.
+the main comparison leaves clock noise uncorrected. A second budget applies
+the SCI/REF sideband correction with Doppler-consistent beatnotes. Ranging,
+laser locking and onboard filtering are absent.
 """
 import argparse
 import json
@@ -24,7 +25,8 @@ from lisa_tdi.ephemeris import GeometricDelays, read_esa_oem
 from lisa_tdi.native_broadband import NativeGeometry
 from lisa_tdi.optical_links import LINKS
 from lisa_tdi.retarded import TabulatedDelays
-from lisa_tdi.spectral_secondary import (SPLIT_CARRIER_CHANNELS as P, SplitCarrierCalibration,
+from lisa_tdi.spectral_secondary import (SPLIT_CARRIER_CHANNELS as P,
+    SPLIT_SIDEBAND_CHANNELS as PS, SidebandCalibration, SplitCarrierCalibration,
     split_carrier_block, split_carrier_model)
 from finite_secondary_covariance_pilot import (BASIS, BEAMS, CADENCE, DAYS, FIRST, QUADRATURE,
     SAMPLES, direct_fourier, normalized_error, observation as reduced_observation)
@@ -39,6 +41,11 @@ FAMILIES = ("laser","tm","backlink","oms_sci","oms_ref","oms_tmi","clock")
 DISPLACEMENT = dict(backlink=3e-12,oms_sci=6.35e-12,oms_ref=3.32e-12,oms_tmi=1.42e-12)
 ACCELERATION = 2.4e-15
 CLOCK_FLICKER = 4e-27
+# LISA Instrument 2.3.0 default sideband readout ASDs (m/sqrt(Hz)), modulation
+# frequencies (Hz) and modulation noise ASDs, the latter scaling as f^(1/3).
+SIDEBAND_DISPLACEMENT = dict(oms_sci_sb=1.25e-11,oms_ref_sb=7.9e-12)
+MODULATION_HZ = np.array([2.4,2.401,2.401,2.4,2.4,2.401])*1e9
+MODULATION_ASD = np.array([.52,5.2,5.2,.52,.52,5.2])*1e-13
 # Synthetic signed beatnotes in Hz; REF and TMI share one offset per MOSA.
 SCI_BEATNOTE = np.array([8.1,-9.4,12.3,-17.2,21.6,-14.9])*1e6
 REF_BEATNOTE = np.array([11.7,-7.6,-11.7,16.8,7.6,-16.8])*1e6
@@ -58,6 +65,57 @@ def quadrature(count):
                tm=(ACCELERATION/(2*np.pi*f*C_M_S))**2,clock=CLOCK_FLICKER/f)
     psd |= {k:(2*np.pi*f*v/C_M_S)**2 for k,v in DISPLACEMENT.items()}
     return f,df*np.stack([psd[name.rsplit("_",1)[0]] for name in P],axis=1)
+
+
+def sideband_weights(f,weights):
+    """Append modulation and sideband readout to the 39 carrier variances."""
+    df = f[1]-f[0]
+    modulation = df*(MODULATION_ASD*f[:,None]**(1/3))**2
+    readout = [np.repeat(df*(2*np.pi*f*v/C_M_S)[:,None]**2,6,axis=1) for v in SIDEBAND_DISPLACEMENT.values()]
+    return np.concatenate((weights,modulation,*readout),axis=1)
+
+
+def clock_corrected_budget(o,tab,f,weights,times,fractions):
+    """Diagonal noise relative to the same instrument with perfect clocks.
+
+    Sideband beatnotes use the Doppler rates of the first reception sample,
+    then stay constant, so the correction is tested with the actual
+    (1-d) m_remote mismatch instead of an ideal m_remote.
+    """
+    m = MODULATION_HZ/CARRIER_HZ
+    rates = np.array([tab.at(MOSAS[i][::-1],times[:1])[1][0] for i in range(6)])
+    reverse = [MOSAS.index(x[::-1]) for x in MOSAS]
+    adjacent = [MOSAS.index(f"{x[0]}{THIRD(int(x[0]),int(x[1]))}") for x in MOSAS]
+    gains = np.concatenate((CALIBRATION.clock_gains,
+        np.array(CALIBRATION.clock_gains[:6])+(1-rates)*m[reverse]-m,
+        np.array(CALIBRATION.clock_gains[6:12])+m[adjacent]-m))
+    options = dict(primitive_channels=PS,grid_zero_s=0.,generation=2,model_id="CReMA clock corrected eta",
+        spectral_measure_id="illustrative sideband levels",
+        calibration=SidebandCalibration(gains,CALIBRATION.optical_ratios,m),**BUDGET)
+    full = sideband_weights(f,weights)
+    labels = np.array([name.rsplit("_",1)[0] for name in PS])
+
+    def diagonal(mask):
+        return np.diag(split_carrier_model(o,tab,f,full*mask,**options).covariance)
+    # Perfect clocks: no clock, modulation or sideband readout noise at all.
+    perfect = diagonal(~np.isin(labels,("clock","modulation","oms_sci_sb","oms_ref_sb")))
+    ratio = {}
+    for name,group in (("clock_residual",("clock",)),("modulation",("modulation",)),
+                       ("sideband_readout",("oms_sci_sb","oms_ref_sb"))):
+        r = diagonal(np.isin(labels,group))/perfect
+        ratio[name] = {ch:float(np.max(r[[x[1]==ch for x in o.row_labels]])) for ch in o.channels}
+    # Differencing sidebands feeds carrier readout back at the level of the
+    # beatnote over modulation frequency, about one percent.
+    raw = split_carrier_model(o,tab,f,weights*(np.array([n.rsplit("_",1)[0] for n in P])!="clock"),
+        calibration=CALIBRATION,primitive_channels=P,grid_zero_s=0.,generation=2,
+        model_id="CReMA perfect clock eta",spectral_measure_id="illustrative",**BUDGET)
+    unchanged = float(np.max(abs(perfect/np.diag(raw.covariance)-1)))
+    assert max(ratio["clock_residual"].values()) < 1e-6
+    assert unchanged < .05 and max(ratio["modulation"].values()) < .2
+    uncorrected = {ch:v/(1-v) for ch,v in fractions["clock"].items()}
+    return dict(relative_to="same noise without clock terms, diagonal maxima",
+        before_correction=dict(clock=uncorrected),after_correction=ratio,
+        other_noise_relative_change=unchanged,max_abs_doppler_rate=float(np.max(abs(rates))))
 
 
 def observation(day):
@@ -209,7 +267,8 @@ def epoch(day,direct,native,f,weights,coarse):
         correlated_laser_free_covariance_error=free_error,conjugated_csd_control_error=control,
         quadrature_error=quad_error,family_additivity_error=additivity,nll_error=float(nll_error),
         block_reconstruction_error=0.,correlation_condition=float(np.linalg.cond(corr)),
-        max_diagonal_fraction_by_family=fractions,compute_s=seconds)
+        max_diagonal_fraction_by_family=fractions,
+        clock_correction=clock_corrected_budget(o,tab,f,weights,times,fractions),compute_s=seconds)
 
 
 def run(directory):
@@ -222,7 +281,7 @@ def run(directory):
     coarse = quadrature(QUADRATURE//2)
     epochs = [epoch(day,direct,native,f,weights,coarse) for day in DAYS]
     return dict(model="split SCI/REF/TMI carriers, eta, TDI-2 AET, ESA CReMA 2.0",
-        limitations="illustrative levels, synthetic constant beatnotes and correlations, uncorrected clocks, no locking or filtering",
+        limitations="illustrative levels, synthetic constant beatnotes and correlations, perfect ranging, no locking or filtering",
         band_hz=list(BAND),quadrature_midpoints=QUADRATURE,laser_asd_hz=LASER_ASD_HZ,
         displacement_asd_m=DISPLACEMENT,acceleration_asd=ACCELERATION,clock_flicker=CLOCK_FLICKER,
         epochs=epochs,elapsed_s=time.perf_counter()-started,

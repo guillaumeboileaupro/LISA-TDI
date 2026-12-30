@@ -4,35 +4,37 @@
 //! LISA-Noise owns the 18 local carrier measurements over 39 primitives,
 //! labelled by receiver-first MOSAs. This layer owns the intermediary
 //! combinations and maps MOSA ij to the sender-first directed link ji.
-//! Calibration is fixed over the observation; clock noise is propagated,
-//! not corrected (no sideband or ranging measurement is composed here).
-use crate::{Error,retarded::{LINKS,LinkResponse,REVERSE}};
-use lisa_noise_kernels::carrier::{self,Term,ADJACENT,CARRIERS,MOSAS,PRIMITIVES};
+//! Calibration is fixed over the observation. `eta_response` propagates
+//! clock noise uncorrected; `clock_corrected_response` removes it with the
+//! SCI and REF sidebands. Ranging is assumed perfect in both.
+use crate::{Error,retarded::{LINKS,LinkResponse,REVERSE,Telescope}};
+use lisa_noise_kernels::{carrier::{self,Term,ADJACENT,CARRIERS,MOSAS,PRIMITIVES},sideband};
 
 pub use lisa_noise_kernels::carrier::{DRIVER_LABELS,PRIMITIVES as DRIVERS};
 
 const SCI:usize=0;
 const REF:usize=6;
 const TMI:usize=12;
+const CLOCK:usize=36;
+
+pub fn sideband_driver_labels()->Vec<&'static str>{sideband::driver_labels()}
+type Terms=[Vec<(usize,f64)>;6];
 
 // MOSAs 12, 23 and 31 carry the lasers retained in eta.
 fn retained(mosa:usize)->bool{matches!(MOSAS[mosa],"12"|"23"|"31")}
 
-/// For link ji received on MOSA ij, with D the link's differentiated delay:
-///
-/// xi_ij = SCI_ij + (REF_ij-TMI_ij)/2 + D (REF_ji-TMI_ji)/2.
-/// eta_ij = xi_ij + D (REF_ji-REF_jk)/2 for ij in {12,23,31},
-/// eta_ij = xi_ij + (REF_ik-REF_ij)/2 otherwise, k the third spacecraft.
-///
-/// Coefficients of one primitive at one epoch are combined before any
-/// harmonic is evaluated, so the removed lasers cancel identically rather
-/// than by subtraction of large retarded phases.
-pub fn eta_response(gains:&[f64;CARRIERS],optical:&[f64;6])->Result<LinkResponse,Error>{
-    let terms=carrier::carrier_terms(gains,optical).map_err(|e|match e{
-        lisa_noise_kernels::Error::Allocation=>Error::Allocation,
-        _=>Error::InvalidInput,
-    })?;
-    let mut local:[Vec<(usize,f64)>;6]=std::array::from_fn(|_|Vec::new());
+fn noise_error(e:lisa_noise_kernels::Error)->Error{
+    match e{lisa_noise_kernels::Error::Allocation=>Error::Allocation,_=>Error::InvalidInput}
+}
+
+/// Combine whole measurement rows into local and same-link delayed terms.
+/// rows(here, there) lists (measurement, scale, evaluated at emission) for
+/// the receiving MOSA `here` and the emitting MOSA `there`. Coefficients of
+/// one primitive at one epoch are summed before any harmonic is evaluated,
+/// so exact measurement cancellations never become phase subtractions.
+fn combine(terms:&[Term],drivers:usize,rows:impl Fn(usize,usize)->Vec<(usize,f64,bool)>)
+    ->Result<(Terms,Terms),Error>{
+    let mut local:Terms=std::array::from_fn(|_|Vec::new());
     let mut delayed=local.clone();
     for link in 0..6{
         let (sender,receiver)=LINKS[link];
@@ -41,33 +43,80 @@ pub fn eta_response(gains:&[f64;CARRIERS],optical:&[f64;6])->Result<LinkResponse
         if MOSAS[here]!=format!("{receiver}{sender}") || MOSAS[there]!=format!("{sender}{receiver}"){
             return Err(Error::InvalidInput);
         }
-        let mut sums=[[0.;PRIMITIVES];2];
-        let mut add=|row:usize,scale:f64,at_emission:bool|->Result<(),Error>{
-            for Term{primitive,reception,coefficient,..} in terms.iter().filter(|t|t.measurement==row){
-                let epoch=match (reception,at_emission){
+        let mut sums=[vec![0.;drivers],vec![0.;drivers]];
+        for (row,scale,at_emission) in rows(here,there){
+            for t in terms.iter().filter(|t|t.measurement==row){
+                let epoch=match (t.reception,at_emission){
                     (None,false)=>0,
                     (None,true)=>1,
-                    (Some(r),false) if *r==here=>1,
+                    (Some(r),false) if r==here=>1,
                     // A delayed SCI would need a second, different link.
                     _=>return Err(Error::InvalidInput),
                 };
-                sums[epoch][*primitive]+=scale*coefficient;
+                sums[epoch][t.primitive]+=scale*t.coefficient;
             }
-            Ok(())
-        };
-        add(SCI+here,1.,false)?;
-        add(REF+here,0.5,false)?;
-        add(TMI+here,-0.5,false)?;
-        add(REF+there,0.5,true)?;
-        add(TMI+there,-0.5,true)?;
-        let (mosa,at_emission)=if retained(here){(there,true)}else{(ADJACENT[here],false)};
-        add(REF+mosa,0.5,at_emission)?;
-        add(REF+ADJACENT[mosa],-0.5,at_emission)?;
+        }
         for (out,row) in [&mut local[link],&mut delayed[link]].into_iter().zip(&sums){
             out.extend(row.iter().enumerate().filter(|(_,c)|**c!=0.).map(|(a,&c)|(a,c)));
         }
     }
-    let response=LinkResponse{drivers:PRIMITIVES,local,delayed};
+    Ok((local,delayed))
+}
+
+/// For link ji received on MOSA ij, with D the link's differentiated delay:
+///
+/// xi_ij = SCI_ij + (REF_ij-TMI_ij)/2 + D (REF_ji-TMI_ji)/2.
+/// eta_ij = xi_ij + D (REF_ji-REF_jk)/2 for ij in {12,23,31},
+/// eta_ij = xi_ij + (REF_ik-REF_ij)/2 otherwise, k the third spacecraft.
+fn eta_rows(here:usize,there:usize)->Vec<(usize,f64,bool)>{
+    let (mosa,at_emission)=if retained(here){(there,true)}else{(ADJACENT[here],false)};
+    vec![(SCI+here,1.,false),(REF+here,0.5,false),(TMI+here,-0.5,false),
+         (REF+there,0.5,true),(TMI+there,-0.5,true),
+         (REF+mosa,0.5,at_emission),(REF+ADJACENT[mosa],-0.5,at_emission)]
+}
+
+pub fn eta_response(gains:&[f64;CARRIERS],optical:&[f64;6])->Result<LinkResponse,Error>{
+    let terms=carrier::carrier_terms(gains,optical).map_err(noise_error)?;
+    let (local,delayed)=combine(&terms,PRIMITIVES,eta_rows)?;
+    let response=LinkResponse{drivers:PRIMITIVES,local,delayed,telescope:None};
+    response.validate()?;
+    Ok(response)
+}
+
+/// Eta with clock noise removed along every TDI path. With m the modulation
+/// ratio and R_i = REF_SB_il - REF_il on the retained MOSA il of spacecraft
+/// i, the differential clock measurement on link ji is
+///
+/// r_ij = (SCI_SB_ij - SCI_ij - [ji not retained] D R_j + [ij not retained] R_i)/m_ji.
+///
+/// It equals D q_j - q_i up to sideband readout, the modulation noise of the
+/// retained MOSAs, and the mismatch between the declared sideband gains and
+/// m_ji - m_ij (Doppler and clock rate offsets). REF sidebands remove the
+/// noisier modulation of the other three MOSAs.
+pub fn clock_corrected_response(gains:&[f64;sideband::MEASUREMENTS],optical:&[f64;6],
+    modulation:&[f64;6])->Result<LinkResponse,Error>{
+    let terms=sideband::terms(gains,optical,modulation).map_err(noise_error)?;
+    let (local,delayed)=combine(&terms,sideband::PRIMITIVES,eta_rows)?;
+    let (sci_sb,ref_sb)=(sideband::SCI_SB,sideband::REF_SB);
+    let (r_local,r_delayed)=combine(&terms,sideband::PRIMITIVES,|here,there|{
+        let c=1./modulation[there];
+        let mut rows=vec![(sci_sb+here,c,false),(SCI+here,-c,false)];
+        for (mosa,sign,at_emission) in [(there,-1.,true),(here,1.,false)]{
+            if !retained(mosa){
+                let l=ADJACENT[mosa];
+                rows.extend([(ref_sb+l,sign*c,at_emission),(REF+l,-sign*c,at_emission)]);
+            }
+        }
+        rows
+    })?;
+    let clock=|v:&[(usize,f64)],spacecraft:usize|v.iter()
+        .find(|t|t.0==CLOCK+spacecraft-1).map_or(0.,|t|t.1);
+    let coupling=std::array::from_fn(|l|{
+        let (sender,receiver)=LINKS[l];
+        (clock(&local[l],receiver),clock(&delayed[l],sender))
+    });
+    let response=LinkResponse{drivers:sideband::PRIMITIVES,local,delayed,
+        telescope:Some(Box::new(Telescope{coupling,local:r_local,delayed:r_delayed}))};
     response.validate()?;
     Ok(response)
 }
@@ -124,5 +173,30 @@ mod tests{
             all,all,64,40_000_000),Err(Error::Allocation));
         assert!(covariance_modes(&delays,&r,80.,4.,2,true,&g,&f,Measure::Independent(&full[1..]),
             all,all,4_000_000,40_000_000).is_err());
+    }
+
+    #[test]
+    fn differential_clock_measurement(){
+        let m=[2.4e-1,2.401e-1,2.401e-1,2.4e-1,2.4e-1,2.401e-1];
+        let mut g=[0.;sideband::MEASUREMENTS];
+        for i in 0..6{
+            g[i]=0.01*(i as f64-2.);g[6+i]=0.02*(i as f64-3.);g[12+i]=g[6+i];
+            g[18+i]=g[i]+m[REVERSE[i]]-m[i];
+            g[24+i]=g[6+i]+m[ADJACENT[i]]-m[i];
+        }
+        let r=clock_corrected_response(&g,&[1.;6],&m).unwrap();
+        let t=r.telescope.unwrap();
+        for (l,&(sender,receiver)) in LINKS.iter().enumerate(){
+            let q=|v:&[(usize,f64)]|v.iter().copied().filter(|x|(36..39).contains(&x.0) && x.1.abs()>1e-13).collect::<Vec<_>>();
+            let (a,b)=(q(&t.local[l]),q(&t.delayed[l]));
+            assert!(a.len()==1 && a[0].0==35+receiver && (a[0].1+1.).abs()<1e-13);
+            assert!(b.len()==1 && b[0].0==35+sender && (b[0].1-1.).abs()<1e-13);
+            // No laser, backlink cancels, and only retained modulation remains.
+            for &(p,_) in t.local[l].iter().chain(&t.delayed[l]){
+                assert!(p>=18);
+                if (39..45).contains(&p){assert!(retained(p-39));}
+            }
+        }
+        assert!(clock_corrected_response(&g,&[1.;6],&[0.;6]).is_err());
     }
 }

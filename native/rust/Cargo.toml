@@ -7,4 +7,4 @@ publish = false
 [dependencies]
 gw-constants = { git = "https://github.com/guillaumeboileaupro/GW-Constants.git", rev = "9fe32be3d39e883388903c8738179a75d7972c1c" }
 gw-rust = { git = "https://github.com/guillaumeboileaupro/GW-Rust.git", rev = "839a1a9522ae454f589e27533371aae6c270222f" }
-lisa-noise-kernels = { git = "https://github.com/guillaumeboileaupro/LISA-Noise.git", rev = "286ce9f6d9a032b246ca610647e42f9b5ca1ca33" }
+lisa-noise-kernels = { git = "https://github.com/guillaumeboileaupro/LISA-Noise.git", rev = "2177348961a8286c5198f1b8d660f8c72b4e9b5c" }

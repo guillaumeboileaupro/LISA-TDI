@@ -358,8 +358,9 @@ and 273, with 4096 nodes over 1..80 mHz and 36 real coordinates.
 | CReMA joint NLL absolute difference | 6.82e-13 |
 | Tile reconstruction | 0 (bit-identical) |
 
-[Measurements](results/split-carrier-spectral-crema.json). These were
-produced on a local Linux workstation; CI evidence is not recorded yet.
+[Measurements](results/split-carrier-spectral-crema.json). Merged
+in [PR #27](https://github.com/guillaumeboileaupro/LISA-TDI/pull/27) with [normal CI 52769747320](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52769747320)
+and [ESA CI 52769747163](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52769747163).
 
 **Laser rounding.** A kept laser cancels in binary64 only to about 1e-14 of
 its amplitude. A 40-digit evaluation showed the same error in the kernel and
@@ -373,10 +374,60 @@ measured before long records with laser terms are used.
 96 to 99% of the largest diagonal terms in the selected 20 and 60 mHz bins;
 residual laser noise stays below 3e-11. A clock correction from sideband
 measurements is therefore required before this topology can serve a physical
-likelihood.
+likelihood; see the next section.
 
 Levels, beatnotes and correlations are synthetic, not a mission calibration.
 Calibration is constant in time, while real beatnotes drift with Doppler.
-Sidebands, ranging, laser locking and onboard filtering are absent. Wider
+Ranging, laser locking and onboard filtering are absent. Wider
 near-null bands and block/sparse factorization also remain open within
 TDI-04.1f.2b.
+
+
+#### Sideband clock correction along TDI paths (TDI-04.1f.2b)
+
+`SidebandCalibration` selects a 57-primitive model using the LISA-Noise SCI
+and REF sideband graph (`2177348`). With m the modulation over nominal optical frequency
+and R_i = REF_SB_il - REF_il on the retained MOSA il of spacecraft i, the
+differential clock measurement on link ji is
+
+r_ij = (SCI_SB_ij - SCI_ij - [ji not retained] D R_j + [ij not retained] R_i)/m_ji,
+
+which equals D q_j - q_i plus readout and retained-MOSA modulation noise.
+For the delay A_m accumulated before step m of a beam, the clock at any later
+node satisfies A_k q_node(k) = q_node(0) + sum over m<k of A_m r_m. Step m is
+therefore weighted by minus the sum of all clock couplings still ahead of it.
+The remaining q_node(0) has the same total coupling in both beams and cancels.
+No delay commutator is neglected, so the cancellation is exact on moving arms
+when beatnotes are constant and sideband gains equal m_ji - m_ij. The coupling
+coefficients come from the same fixed beatnote calibration as eta.
+
+`tests/test_clock_correction.py` checks random, deliberately inconsistent
+calibrations against nested literal equations.
+
+| Local qualification | Result |
+|---|---:|
+| Full complex CSD, 57 correlated primitives, TDI-1/2, XYZ/AET | 3.42e-15 |
+| Clock rms per unit clock on affine moving arms, uncorrected | 0.346 |
+| Same, corrected, consistent beatnotes | 2.65e-16 |
+| Same, corrected, 1e-6 beatnote mismatch | 8.46e-7 |
+| Reduced OMS/TM model against previous kernel | bit-identical |
+
+CReMA budget over four epochs, relative to identical noise with perfect
+clocks (largest diagonal of each channel; 20 and 60 mHz bins). Sideband
+beatnotes use the Doppler rate of the first sample.
+
+| Variance ratio | A | E | T |
+|---|---:|---:|---:|
+| Clock, uncorrected | 42.8 | 67.9 | 26.6 |
+| Clock, corrected | < 1e-14 | < 1e-14 | < 1e-14 |
+| Modulation noise after correction | 0.046 | 0.065 | 0.037 |
+| Sideband readout after correction | 3.6e-4 | 8.5e-5 | 1.5e-4 |
+
+The other noises change by up to 1.0%, because sideband differencing feeds
+carrier readout back at the beatnote-to-modulation frequency ratio.
+[Measurements](results/split-carrier-spectral-crema.json).
+
+These are local results; CI is pending. Beatnotes remain synthetic and
+constant: drifting beatnotes break the exact cancellation and are not
+quantified here. Ranging is perfect, and modulation noise uses the LISA
+Instrument 2.3.0 defaults, not a mission calibration.

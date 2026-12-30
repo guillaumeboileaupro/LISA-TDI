@@ -34,6 +34,7 @@ fn lisa_tdi_native(module: &Bound<'_,PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(spectral_secondary::secondary_factor_covariance,module)?)?;
     module.add_function(wrap_pyfunction!(spectral_secondary::split_carrier_covariance,module)?)?;
     module.add("SPLIT_CARRIER_PRIMITIVES",lisa_tdi_kernels::split_carrier::DRIVER_LABELS.to_vec())?;
+    module.add("SPLIT_SIDEBAND_PRIMITIVES",lisa_tdi_kernels::split_carrier::sideband_driver_labels())?;
     module.add_class::<broadband::NativeConstellation>()?;
     module.add_class::<broadband::NativeSampledStrain>()?;
     module.add_class::<broadband::NativeFrozenSkyTransfer>()?;
