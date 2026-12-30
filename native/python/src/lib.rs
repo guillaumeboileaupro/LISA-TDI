@@ -4,6 +4,7 @@ use pyo3::exceptions::{PyValueError,PyMemoryError};
 use pyo3::types::PyBytes;
 use pyo3::prelude::*;
 mod broadband;
+mod spectral_secondary;
 
 type Term = (usize,f64,f64,f64,[f64;3],[f64;3]);
 type Node = ([f64;3],[f64;3],[f64;3],f64);
@@ -28,6 +29,7 @@ fn lisa_tdi_native(module: &Bound<'_,PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(sampled_michelson,module)?)?;
     module.add_function(wrap_pyfunction!(sampled_michelson_tap_plan,module)?)?;
     module.add_function(wrap_pyfunction!(sampled_secondary_tap_plan,module)?)?;
+    module.add_function(wrap_pyfunction!(spectral_secondary::secondary_mode_covariance,module)?)?;
     module.add_class::<broadband::NativeConstellation>()?;
     module.add_class::<broadband::NativeSampledStrain>()?;
     module.add_class::<broadband::NativeFrozenSkyTransfer>()?;

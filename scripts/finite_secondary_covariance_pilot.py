@@ -22,6 +22,7 @@ from gw_core.time_varying_fourier import (TimeVaryingFourierContract, apply_samp
     observe_time_varying_fourier, time_varying_fourier_model)
 from lisa_noise.directed_secondary import DirectedSecondaryNoise
 from lisa_tdi.compiled_response import compile_secondary_response, SECONDARY_CHANNELS
+from lisa_tdi.spectral_secondary import spectral_secondary_model
 from lisa_tdi.ephemeris import GeometricDelays, read_esa_oem
 from lisa_tdi.native_broadband import NativeGeometry
 from lisa_tdi.optical_links import LINKS
@@ -262,9 +263,53 @@ def covariance_for_epoch(day, direct, native, f, weights, coarse_f, coarse_weigh
             max_relative_diagonal_difference_by_channel=by_channel,
             low_band_complex_error_by_channel=channel_error.tolist(),
             low_band_scaled_error_by_channel=(channel_error/channel_peak).tolist()))
+    # Direct spectral route: identical primitive measure and observation,
+    # no centered stencil, no latent Toeplitz admission or phase interpolation.
+    def spectral(nodes,weight):
+        return spectral_secondary_model(o,tab,nodes,weight,grid_zero_s=0.,generation=2,
+             model_id="CReMA direct secondary covariance",
+             spectral_measure_id="independent OMS/TM one-sided midpoint quadrature",**BUDGET)
+    started=time.perf_counter()
+    direct_model=spectral(f,weights)
+    direct_seconds=time.perf_counter()-started
+    direct_error=normalized_error(direct_model.covariance,continuous)
+    assert direct_error < 5e-10
+    coarse_model=spectral(coarse_f,coarse_weights)
+    direct_quad_error=normalized_error(coarse_model.covariance,direct_model.covariance)
+    assert direct_quad_error < 1e-4
+    np.testing.assert_allclose(direct_quad_error,quad_error,rtol=1e-5,atol=1e-10)
+    oms=weights.copy();oms[:,6:]=0.
+    tm=weights.copy();tm[:,:6]=0.
+    component_error=normalized_error(spectral(f,oms).covariance+spectral(f,tm).covariance,
+                                      direct_model.covariance)
+    assert component_error < 5e-12
+    # Compare NLL on the same recorded finite observation for both native
+    # and direct continuous-frequency covariance, without a new draw.
+    sd=np.sqrt(np.diag(continuous))
+    z=measured.coefficients/sd
+    correlation=continuous/sd[:,None]/sd[None,:]
+    ref_nll=.5*(len(z)*np.log(2*np.pi)+2*np.log(sd).sum()+np.linalg.slogdet(correlation)[1]
+                +z@np.linalg.solve(correlation,z))
+    direct_nll_error=abs(direct_model.nll(measured,**BUDGET)-ref_nll)
+    assert direct_nll_error < 1e-7
+    # Isolate low-frequency T near-null and the upper Nyquist edge; compare
+    # each full covariance block to identical continuous mode weights.
+    band_errors={}
+    for label,mask in (("low",f<=.016),("upper",f>=.064)):
+        ref=continuous_covariance(f[mask],weights[mask],times,direct_terms,a)
+        got=spectral(f[mask],weights[mask]).covariance
+        err=normalized_error(got,ref)
+        assert err < 5e-9
+        by_channel={ch:float(np.max(abs(np.diag(got)[[r[1]==ch for r in o.row_labels]]/
+            np.diag(ref)[[r[1]==ch for r in o.row_labels]]-1))) for ch in o.channels}
+        band_errors[label]=dict(covariance_error=err,diagonal_by_channel=by_channel)
     return dict(day=day,composed_delay_max_abs_s=float(delay_error),composed_jacobian_max_abs=float(jac_error),
                 continuum_geometry_covariance_error=geom_error,continuum_quadrature_error=quad_error,
-                coordinates=o.dimension,interpolation=metrics)
+                coordinates=o.dimension,interpolation=metrics,
+                direct_spectral=dict(full_band_covariance_error=direct_error,quadrature_error=direct_quad_error,
+                    component_additivity_error=component_error,nll_error=float(direct_nll_error),
+                    compute_s=direct_seconds,output_bytes=direct_model.covariance.nbytes,
+                    frequency_count=len(f),band_errors=band_errors))
 
 
 def run(directory):
