@@ -77,6 +77,32 @@ class BlockBandTests(unittest.TestCase):
         reference=.5*(len(z)*np.log(2*np.pi)+np.linalg.slogdet(m)[1]+z@np.linalg.solve(m,z))
         self.assertAlmostEqual(b.factor(**BUDGET).nll(data)/reference,1.,delta=1e-10)
 
+    def test_narrowing_and_truncation_diagnostic(self):
+        w=np.ones((300,12))
+        wide=self.band(w,4)
+        narrow=wide.narrow(2)
+        self.assertEqual(narrow._covariance,self.band(w,2)._covariance)
+        reference,cut=wide.factor(**BUDGET),narrow.factor(**BUDGET)
+        # Coloring applies the factor: its columns rebuild the covariance.
+        n=observation().dimension
+        factor=np.stack([reference.color(e) for e in np.eye(n)],axis=1)
+        m=np.block([[wide.block(i,j) for j in range(SEGMENTS)] for i in range(SEGMENTS)])
+        d=np.sqrt(np.diag(m))
+        np.testing.assert_allclose(factor@factor.T/d/d[:,None],m/d/d[:,None],atol=1e-14,rtol=0)
+        # Sampled moments against the exact ones of the two Gaussians.
+        inverse=np.linalg.solve(np.stack([cut.color(e) for e in np.eye(n)],axis=1),factor)
+        x=np.linalg.eigvalsh(inverse.T@inverse)-1
+        mean,std=reference.nll_difference(cut,draws=2000,seed=5)
+        exact=np.sqrt(.5*(x*x).sum())
+        self.assertAlmostEqual(std/exact,1.,delta=.1)
+        self.assertAlmostEqual(mean,.5*(x-np.log1p(x)).sum(),delta=5*exact/np.sqrt(2000))
+        self.assertEqual(reference.nll_difference(reference,draws=2,seed=1),(0.,0.))
+        for bad in (lambda:wide.narrow(5),lambda:wide.narrow(-1),lambda:reference.color(np.zeros(3)),
+                    lambda:reference.nll_difference(wide,draws=2,seed=1),
+                    lambda:reference.nll_difference(cut,draws=1,seed=1)):
+            with self.assertRaises(ValueError):
+                bad()
+
     def test_invalid_input(self):
         w=np.ones((300,12))
         for bad in (dict(bandwidth=SEGMENTS),dict(bandwidth=-1),dict(bandwidth=True),dict(workers=0),

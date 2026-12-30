@@ -4,7 +4,7 @@
 Two measurement topologies share one native retarded kernel: the reduced
 twelve OMS/TM drivers, and split SCI/REF/TMI carriers composed into eta.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
 import struct
 
@@ -230,6 +230,13 @@ class SpectralSecondaryBand:
         k=self.bandwidth-(left-right)
         return np.zeros((q,q)) if k<0 else self.rows[left*q:(left+1)*q,k*q:(k+1)*q]
 
+    def narrow(self,bandwidth):
+        """The same exact blocks, keeping only a smaller bandwidth."""
+        if type(bandwidth) is not int or not 0<=bandwidth<=self.bandwidth:
+            raise ValueError("expected a bandwidth no larger than the stored one")
+        skip=(self.bandwidth-bandwidth)*self.rows_per_segment
+        return replace(self,bandwidth=bandwidth,_covariance=self.rows[:,skip:].tobytes())
+
     def factor(self, *, max_working_bytes, max_terms):
         """Strict Cholesky factor, reusable for any number of observations."""
         from lisa_tdi_native import band_cholesky
@@ -253,6 +260,38 @@ class SpectralSecondaryBandFactor:
         count=self.observation.geometry.sampling.segment_count
         return band_gaussian_nll(observed.coefficients.astype("<f8").tobytes(),self._factor,
                                  count,self.observation.dimension//count,self.bandwidth)
+
+    def color(self, white):
+        """Coefficients with this banded covariance from unit normal draws."""
+        n=self.observation.dimension
+        x=np.asarray(white,dtype=float)
+        if x.shape!=(n,) or not np.isfinite(x).all():
+            raise ValueError("expected one finite normal draw per coordinate")
+        count=self.observation.geometry.sampling.segment_count
+        q,b=n//count,self.bandwidth
+        rows=np.frombuffer(self._factor,dtype="<f8").reshape(count,q,b+1,q)
+        x=np.concatenate((np.zeros(b*q),x)).reshape(-1,q)
+        return sum(np.einsum("sij,sj->si",rows[:,:,k],x[k:k+count]) for k in range(b+1)).ravel()
+
+    def nll_difference(self, other, *, draws, seed):
+        """Sampled mean and standard deviation of other.nll-self.nll.
+
+        Data are drawn from this factor. With self a wider or finer model of
+        the same observation, this measures the error of a narrower band or
+        coarser quadrature at the actual record length, at linear cost. It
+        cannot see correlations that both models omit.
+        """
+        if not isinstance(other,SpectralSecondaryBandFactor) or other.observation!=self.observation:
+            raise ValueError("expected another factor of the same observation")
+        if type(draws) is not int or draws<2:
+            raise ValueError("at least two draws required")
+        rng=np.random.default_rng(seed)
+        values=[]
+        for _ in range(draws):
+            data=TimeVaryingFourierObservation(self.observation,"synthetic band draw",
+                self.color(rng.standard_normal(self.observation.dimension)).astype("<f8").tobytes())
+            values.append(other.nll(data)-self.nll(data))
+        return float(np.mean(values)),float(np.std(values,ddof=1))
 
 
 def spectral_secondary_model(observation, delays, frequencies_hz, integrated_weights, *,
@@ -400,6 +439,11 @@ def spectral_covariance_band(observation,delays,frequencies_hz,integrated_measur
     primitive) variances or a complex (frequency, primitive, mode) factor.
     Results do not depend on workers. Frequency nodes only need to resolve
     the time span of bandwidth+1 segments, not that of the whole record.
+
+    A spectrum that stops abruptly inside the measured range, for example at
+    a low-frequency cutoff, correlates segments at any separation, and no
+    bandwidth captures that. Integrate down to 0 Hz where TDI suppresses the
+    noise smoothly, and check with SpectralSecondaryBandFactor.nll_difference.
     """
     if calibration is None:
         _primitive_order(primitive_channels)

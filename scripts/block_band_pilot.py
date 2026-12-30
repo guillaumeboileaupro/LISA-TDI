@@ -7,9 +7,11 @@ the exact covariance. A longer record then measures scaling, against an
 independent NumPy block Cholesky.
 
 Levels are the illustrative ones of the split carrier pilot, NOT a mission
-calibration. The truncation error is specific to this sampling and these bins.
-It grows with record length, so it is also measured on longer dense records;
-the one-day record itself has no dense reference.
+calibration. They are integrated down to 0 Hz, although the instrument is not
+specified below 0.1 mHz: a sharp cutoff there correlates distant segments and
+is kept as a control. The truncation error is specific to this sampling and
+these bins. It grows with record length: dense records measure it exactly, and
+a wider band measures it by sampling on the longest one.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -37,7 +39,8 @@ SHORT,BANDWIDTH = 8,2
 # Midpoint nodes per segment of a dense record: far correlations are tiny and
 # need about seven nodes per inverse record duration. Banded tiles need fewer.
 DENSITY,BAND_NODES = 512,1024
-LOW_HZ = 1e-4
+CUTOFF_HZ = 1e-4
+WIDE,WIDE_NODES,DRAWS = 8,2048,200
 BUDGET = dict(max_working_bytes=8_000_000_000,max_terms=2_000_000_000_000)
 
 
@@ -49,9 +52,9 @@ def observation(bins,segments):
         f"ESA-CReMA-TCB-{EPOCH}",0,"zero-mean Gaussian secondary fixture")
 
 
-def measure(nodes):
-    df = (RATE/2-LOW_HZ)/nodes
-    f = LOW_HZ+(np.arange(nodes)+.5)*df
+def measure(nodes,low=0.):
+    df = (RATE/2-low)/nodes
+    f = low+(np.arange(nodes)+.5)*df
     return f,secondary_weights(f,df)
 
 
@@ -60,8 +63,8 @@ def options():
                 spectral_measure_id="illustrative levels",**BUDGET)
 
 
-def band(o,tab,nodes,bandwidth,workers):
-    return spectral_covariance_band(o,tab,*measure(nodes),primitive_channels=SECONDARY_CHANNELS,
+def band(o,tab,nodes,bandwidth,workers,low=0.):
+    return spectral_covariance_band(o,tab,*measure(nodes,low),primitive_channels=SECONDARY_CHANNELS,
         bandwidth=bandwidth,workers=workers,**options())
 
 
@@ -75,17 +78,17 @@ def unpack(b):
     return np.block([[b.block(i,j) for j in range(count)] for i in range(count)])
 
 
-def dense_covariance(o,tab,nodes,workers):
+def dense_covariance(o,tab,nodes,workers,low):
     """Exact dense covariance, summing independent groups of nodes."""
-    f,w = measure(nodes)
+    f,w = measure(nodes,low)
     groups = np.array_split(np.arange(nodes),4*workers)
     with ThreadPoolExecutor(workers) as pool:
         return sum(pool.map(lambda g:spectral_secondary_model(o,tab,f[g],w[g],**options()).covariance,groups))
 
 
-def truncation(tab,bins,segments,workers,widths):
+def truncation(tab,bins,segments,workers,widths,low=0.):
     """Moments of NLL(band)-NLL(dense) for data drawn from the dense model."""
-    c = dense_covariance(observation(bins,segments),tab,DENSITY*segments,workers)
+    c = dense_covariance(observation(bins,segments),tab,DENSITY*segments,workers,low)
     sd = np.sqrt(np.diag(c))
     corr = c/sd[:,None]/sd
     chol = np.linalg.cholesky(corr)
@@ -165,6 +168,15 @@ def long_record(tab,bins,segments,workers):
     t3 = clock()
     got = factor.nll(data)
     t4 = clock()
+    truncated = {}
+    for name,cut in (("integrated_to_zero",0.),("with_cutoff",CUTOFF_HZ)):
+        wide = band(o,tab,WIDE_NODES,WIDE,workers,cut)
+        reference = wide.factor(**BUDGET)
+        mean,std = reference.nll_difference(wide.narrow(BANDWIDTH).factor(**BUDGET),draws=DRAWS,seed=1)
+        truncated[name] = dict(mean_nll_difference=mean,std_nll_difference=std)
+        if not cut:
+            mean,std = reference.nll_difference(factor,draws=DRAWS,seed=1)
+            truncated["band_nodes_included"] = dict(mean_nll_difference=mean,std_nll_difference=std)
     # Halve the nodes: only the span of a tile has to be resolved.
     coarse = band(o,tab,BAND_NODES//2,BANDWIDTH,workers).rows
     column = np.zeros_like(coarse)
@@ -177,7 +189,8 @@ def long_record(tab,bins,segments,workers):
     return dict(segments=segments,coordinates=o.dimension,duration_s=o.geometry.used_samples/RATE,
         workers=workers,band_bytes=b.rows.nbytes,dense_bytes=8*o.dimension**2,
         covariance_s=t1-t0,factor_s=t2-t1,nll_s=t4-t3,
-        nll_error=float(abs(got-ref)),halved_nodes_change=change)
+        nll_error=float(abs(got-ref)),wide_bandwidth=WIDE,
+        truncation_against_wide_band=truncated,halved_nodes_change=change)
 
 
 def run(directory,workers,days,lengths):
@@ -199,11 +212,11 @@ def run(directory,workers,days,lengths):
             **{name:truncation(tab,b,SHORT,workers,(1,2,3,4)) for name,b in bins.items()}))
         if day==DAYS[0]:
             long = table(day,max(lengths)*(SAMPLES-OVERLAP)/RATE+2000.)
-            growth = {name:[truncation(long,b,n,workers,(BANDWIDTH,8)) for n in lengths]
-                      for name,b in (bins|dict(low_without_bin_2=tuple(range(3,8)))).items()}
+            growth = {name:[truncation(long,b,n,workers,(BANDWIDTH,WIDE),cut) for n in lengths]
+                      for name,b,cut in (("low",low,0.),("null",bins["null"],0.),("low_with_cutoff",low,CUTOFF_HZ))}
     segments = int(days*86400*RATE)//(SAMPLES-OVERLAP)-1
     return dict(model="reduced OMS/TM, TDI-2 AET, ESA CReMA 2.0",
-        limitations="illustrative levels, no dense reference for the longest record",
+        limitations="illustrative levels extended to 0 Hz, sampled truncation on the longest record",
         sampling=dict(rate_hz=RATE,segment_samples=SAMPLES,overlap_samples=OVERLAP),
         short_segments=SHORT,nodes_per_dense_segment=DENSITY,band_nodes=BAND_NODES,
         epochs=epochs,growth=growth,
@@ -217,10 +230,12 @@ def check(result):
         assert e["native"]["bandwidth_one_rejected"] and e["native"]["full_band_nll_error"] < 1e-7
         for name in ("low","null"):
             assert "std_nll_difference" not in e[name]["bandwidth"][1]
-            assert e[name]["bandwidth"][BANDWIDTH]["std_nll_difference"] < 1e-4
-    for records in result["growth"].values():
+            assert e[name]["bandwidth"][BANDWIDTH]["std_nll_difference"] < 1e-6
+    for name,records in result["growth"].items():
         for r in records:
-            assert r["bandwidth"][BANDWIDTH]["std_nll_difference"] < 1e-2
+            std = r["bandwidth"][BANDWIDTH]["std_nll_difference"]
+            assert std > 1e-5 if name=="low_with_cutoff" else std < 1e-5
+    assert result["long_record"]["truncation_against_wide_band"]["band_nodes_included"]["std_nll_difference"] < 1e-2
     assert result["long_record"]["nll_error"] < 1e-5
     assert result["long_record"]["halved_nodes_change"] < 1e-6
 
