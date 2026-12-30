@@ -3,17 +3,22 @@
 import unittest
 import os
 from dataclasses import replace
+import time
 import numpy as np
 
 from gw_core.time_varying_fourier import observe_time_varying_fourier
-from lisa_tdi.spectral_secondary import spectral_secondary_model
+from gw_core.contracts import SampleAxis
+from gw_core.spectral_provenance import EmpiricalSampling
+from gw_core.stationary_fourier import FourierGeometry
+from lisa_tdi.spectral_secondary import spectral_secondary_model,spectral_secondary_covariance_block
+from lisa_tdi.retarded import TabulatedDelays
 from test_compiled_response import HAS_NATIVE,XYZ,AET,BASIS,TAU,RATE,observation,table,fourier_operator
 from test_secondary_response import BEAMS,REVERSE
 
 BUDGET = dict(max_working_bytes=16_000_000,max_terms=50_000_000)
 
 
-def oracle(o, f, weights, generation, rate):
+def oracle_modes(o, f, weights, generation, rate):
     """Explicit independent affine emission times and complex quadratures."""
     t = o.first_sample_index*4.+np.arange(o.geometry.used_samples)*4.
     h = np.zeros((len(f),len(t),3,12),dtype=complex)
@@ -29,7 +34,11 @@ def oracle(o, f, weights, generation, rate):
     if o.channels==AET:
         h=np.einsum("ab,ftbc->ftac",BASIS,h)
     a=fourier_operator(o)
-    b=np.einsum("it,fta->fia",a,h.reshape(len(f),-1,12))*np.sqrt(weights[:,None,:])
+    return np.einsum("it,fta->fia",a,h.reshape(len(f),-1,12))*np.sqrt(weights[:,None,:])
+
+
+def oracle(o,f,weights,generation,rate):
+    b=oracle_modes(o,f,weights,generation,rate)
     return np.einsum("fia,fja->ij",b,b.conj()).real
 
 
@@ -68,6 +77,63 @@ class DirectSpectralTests(unittest.TestCase):
         self.assertAlmostEqual(m.nll(obs,**BUDGET),expected,delta=1e-8)
         bad=observe_time_varying_fourier(x,replace(o,first_sample_index=21),**BUDGET)
         with self.assertRaises(ValueError):m.nll(bad,**BUDGET)
+
+    def test_exact_rectangular_tiles_and_identity(self):
+        o=observation(AET);f=np.linspace(.001,.125,31)
+        w=np.random.default_rng(42).uniform(.1,2.,(len(f),12))*1e-40
+        def tile(left,right,weights=w):
+            return spectral_secondary_covariance_block(o,table(RATE),f,weights,left=left,right=right,
+                grid_zero_s=0.,generation=2,model_id="affine fixture",
+                spectral_measure_id="independent primitive measure",**BUDGET)
+        dense=model(o,f,w)
+        ranges=((0,1),(1,2))
+        assembled=np.zeros_like(dense.covariance)
+        for l in ranges:
+            for r in ranges:
+                b=tile(l,r)
+                self.assertTrue(b.matches(dense))
+                self.assertFalse(b.covariance.flags.writeable)
+                assembled[b.row_slice,b.column_slice]=b.covariance
+                np.testing.assert_array_equal(b.covariance,tile(r,l).covariance.T)
+        np.testing.assert_array_equal(assembled,dense.covariance)
+        b=tile((0,2),(1,2)) # overlapping rectangles, not disjoint-only
+        np.testing.assert_array_equal(b.covariance,dense.covariance[b.row_slice,b.column_slice])
+        self.assertFalse(b.matches(tile((0,2),(1,2),weights=2*w)))
+        for invalid in ((0,0),(-1,1),(2,2),(True,1)):
+            with self.assertRaises(ValueError):tile(invalid,(0,1))
+        print("rectangular block reconstruction: all entries bit-identical")
+
+    def test_distant_tiles_under_discriminating_memory_budget(self):
+        base=observation(AET)
+        def local(count,first):
+            n=8+(count-1)*4
+            g=FourierGeometry(EmpiricalSampling(SampleAxis(.25,n),8,4,count,0,"hann",True),(1,3))
+            return replace(base,geometry=g,first_sample_index=base.first_sample_index+4*first)
+        o=local(1000,0)
+        rate=RATE*1e-4
+        knots=np.array([-200.,20000.])
+        delay=TabulatedDelays(knots,TAU+knots[:,None]*rate,np.tile(rate,(2,1)))
+        f=np.linspace(.001,.12,7);w=np.ones((len(f),12))*1e-40
+        opts=dict(grid_zero_s=0.,generation=2,model_id="distant affine",
+            spectral_measure_id="independent primitive measure",max_working_bytes=200_000,max_terms=20_000_000)
+        with self.assertRaises(MemoryError):
+            spectral_secondary_model(o,delay,f,w,**opts)
+        started=time.perf_counter()
+        block=spectral_secondary_covariance_block(o,delay,f,w,left=(0,2),right=(997,3),**opts)
+        seconds=time.perf_counter()-started
+        self.assertEqual(block.covariance.shape,(24,36))
+        # Independent direct affine phases for two short windows separated by
+        # 15952 seconds; no full 12000-coordinate matrix in the oracle.
+        l=oracle_modes(local(2,0),f,w,2,rate)
+        r=oracle_modes(local(3,997),f,w,2,rate)
+        expected=np.einsum("fia,fja->ij",l,r.conj()).real
+        sd_l=np.sqrt(np.einsum("fia,fia->i",l,l.conj()).real)
+        sd_r=np.sqrt(np.einsum("fia,fia->i",r,r.conj()).real)
+        err=np.max(abs(block.covariance-expected)/sd_l[:,None]/sd_r[None,:])
+        self.assertLess(err,1e-10)
+        self.assertGreater(np.max(abs(expected)/sd_l[:,None]/sd_r[None,:]),.01)
+        print(f"distant block: full dimension={o.dimension}, tile={block.covariance.shape}, "
+              f"output_bytes={block.covariance.nbytes}, budget=200000, time_s={seconds:.6g}, scaled_error={err:.3e}")
 
     def test_independent_components_and_invalid_measure(self):
         o=observation(AET);f=np.linspace(.001,.125,20);w=np.ones((len(f),12))*1e-40

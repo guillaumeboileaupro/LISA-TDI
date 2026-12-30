@@ -238,13 +238,13 @@ const REVERSE: [usize;6] = [1,0,3,2,5,4];
 
 // Shared continuous retarded paths. The sampled and spectral backends
 // consume exactly the same ordered terms; only their final evaluation differs.
-fn visit_terms(delays:&DelayTable<'_>,grid:SampleGrid,count:usize,inputs:TapInputs,
+fn visit_terms(delays:&DelayTable<'_>,grid:SampleGrid,first_sample:usize,count:usize,inputs:TapInputs,
                mut emit:impl FnMut(usize,usize,usize,f64,f64)->Result<(),Error>)
     ->Result<(),Error>{
     let paths=paths(grid.generation)?;
     let len=4*grid.generation;
     for i in 0..count{
-        let t=grid.start_s+grid.cadence_s*i as f64;
+        let t=grid.start_s+grid.cadence_s*first_sample.checked_add(i).ok_or(Error::Allocation)? as f64;
         for (channel,beams) in paths.iter().enumerate(){
             for (beam_index,beam) in beams.iter().enumerate(){
                 let sign=if beam_index==0{1.}else{-1.};
@@ -271,18 +271,18 @@ fn visit_terms(delays:&DelayTable<'_>,grid:SampleGrid,count:usize,inputs:TapInpu
 }
 
 pub(crate) fn visit_secondary_terms(delays:&DelayTable<'_>,start_s:f64,cadence_s:f64,
-    generation:usize,count:usize,emit:impl FnMut(usize,usize,usize,f64,f64)->Result<(),Error>)
+    generation:usize,first_sample:usize,count:usize,emit:impl FnMut(usize,usize,usize,f64,f64)->Result<(),Error>)
     ->Result<(),Error>{
     let grid=SampleGrid{start_s,cadence_s,generation,observable:Observable::FractionalFrequency,
                         degree:3,workers:1};
-    visit_terms(delays,grid,count,TapInputs::Secondary,emit)
+    visit_terms(delays,grid,first_sample,count,TapInputs::Secondary,emit)
 }
 
 fn visit_taps(delays:&DelayTable<'_>,grid:SampleGrid,count:usize,inputs:TapInputs,
               mut emit:impl FnMut(usize,usize,usize,i64,f64)->Result<(),Error>)
     ->Result<(),Error>{
     let w=weights(grid.degree)?;
-    visit_terms(delays,grid,count,inputs,|i,o,a,offset,amplitude|{
+    visit_terms(delays,grid,0,count,inputs,|i,o,a,offset,amplitude|{
         stencil(-offset/grid.cadence_s,grid.degree,&w,|lag,v|emit(i,o,a,lag,amplitude*v))
     })
 }

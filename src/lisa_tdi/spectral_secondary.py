@@ -54,6 +54,56 @@ class SpectralSecondaryModel:
                                  budget-n, _budget(max_terms))
 
 
+@dataclass(frozen=True, eq=False)
+class SpectralSecondaryBlock:
+    """An exact finite covariance tile with the global observation identity.
+
+    It is not a standalone likelihood: cross blocks must not be discarded.
+    Ranges are (first segment, segment count), and coefficient order is
+    the matching consecutive subset of the full observation's row labels.
+    """
+    observation: TimeVaryingFourierContract
+    model_id: str
+    spectral_measure_id: str
+    latent_channels: tuple[str, ...]
+    frequency_count: int
+    frequency_sha256: str
+    weight_sha256: str
+    response_sha256: str
+    left: tuple[int, int]
+    right: tuple[int, int]
+    _covariance: bytes
+
+    @property
+    def rows_per_segment(self):
+        return self.observation.dimension//self.observation.geometry.sampling.segment_count
+
+    def _slice(self, interval):
+        first,count=interval
+        return slice(first*self.rows_per_segment,(first+count)*self.rows_per_segment)
+
+    @property
+    def row_slice(self):
+        return self._slice(self.left)
+
+    @property
+    def column_slice(self):
+        return self._slice(self.right)
+
+    @property
+    def covariance(self):
+        return np.frombuffer(self._covariance,dtype="<f8").reshape(
+            self.left[1]*self.rows_per_segment,self.right[1]*self.rows_per_segment)
+
+    def matches(self, other):
+        """True only for blocks/models of the identical global spectral measure."""
+        if not isinstance(other,(SpectralSecondaryBlock,SpectralSecondaryModel)):
+            return False
+        return all(getattr(self,name)==getattr(other,name) for name in (
+            "observation","model_id","spectral_measure_id","latent_channels","frequency_count",
+            "frequency_sha256","weight_sha256","response_sha256"))
+
+
 def spectral_secondary_model(observation, delays, frequencies_hz, integrated_weights, *,
                              grid_zero_s, generation, model_id, spectral_measure_id,
                              max_working_bytes, max_terms):
@@ -67,6 +117,37 @@ def spectral_secondary_model(observation, delays, frequencies_hz, integrated_wei
     Model covariance is exact for this finite independent Gaussian measure.
     Continuous PSD quadrature accuracy must be checked separately.
     """
+    return _spectral_secondary(observation,delays,frequencies_hz,integrated_weights,
+        grid_zero_s=grid_zero_s,generation=generation,model_id=model_id,
+        spectral_measure_id=spectral_measure_id,max_working_bytes=max_working_bytes,
+        max_terms=max_terms,block=None)
+
+
+def spectral_secondary_covariance_block(observation,delays,frequencies_hz,integrated_weights,*,
+        left,right,grid_zero_s,generation,model_id,spectral_measure_id,max_working_bytes,max_terms):
+    """Exact covariance between two contiguous global segment ranges.
+
+    Only their sample supports are evaluated, not the intervening segments.
+    The same frequencies, weights, epoch, calibration and observation
+    geometry must be used for every tile. No independence or sparsity
+    approximation is imposed.
+    """
+    if not isinstance(observation,TimeVaryingFourierContract):
+        raise ValueError("explicit global observation required")
+    total=observation.geometry.sampling.segment_count
+    def interval(x):
+        if (not isinstance(x,(tuple,list)) or len(x)!=2 or
+            any(type(v) is not int for v in x) or x[0]<0 or x[1]<=0 or x[0]+x[1]>total):
+            raise ValueError("segment range must be (first,count) within global observation")
+        return tuple(x)
+    return _spectral_secondary(observation,delays,frequencies_hz,integrated_weights,
+        grid_zero_s=grid_zero_s,generation=generation,model_id=model_id,
+        spectral_measure_id=spectral_measure_id,max_working_bytes=max_working_bytes,
+        max_terms=max_terms,block=(interval(left),interval(right)))
+
+
+def _spectral_secondary(observation,delays,frequencies_hz,integrated_weights,*,
+        grid_zero_s,generation,model_id,spectral_measure_id,max_working_bytes,max_terms,block):
     if (not isinstance(observation, TimeVaryingFourierContract) or
         observation.observable is not Observable.FRACTIONAL_FREQUENCY or
         observation.channels not in (("X","Y","Z"),("A","E","T")) or
@@ -102,10 +183,15 @@ def spectral_secondary_model(observation, delays, frequencies_hz, integrated_wei
     digest.update(struct.pack("<ddQ",start,cadence,generation))
     digest.update("/".join(observation.channels).encode("ascii"))
     digest.update(b"direct-secondary-spectral-v1")
-    from lisa_tdi_native import secondary_mode_covariance
-    raw = secondary_mode_covariance(delays.times_s.tolist(),delays.light_times_s.tolist(),
-        delays.light_time_rates.tolist(),start,cadence,generation,
-        observation.channels==("A","E","T"),s.segment_samples,s.overlap_samples,s.segment_count,
-        s.window,s.detrend_mean,list(g.bins),f.tolist(),w.tolist(),budget-size,terms)
-    return SpectralSecondaryModel(observation,model_id,spectral_measure_id,SECONDARY_CHANNELS,
-                                  len(f),frequency_hash,weight_hash,digest.hexdigest(),raw)
+    args=(delays.times_s.tolist(),delays.light_times_s.tolist(),delays.light_time_rates.tolist(),
+        start,cadence,generation,observation.channels==("A","E","T"),s.segment_samples,
+        s.overlap_samples,s.segment_count,s.window,s.detrend_mean,list(g.bins),f.tolist(),w.tolist())
+    identity=(observation,model_id,spectral_measure_id,SECONDARY_CHANNELS,len(f),
+              frequency_hash,weight_hash,digest.hexdigest())
+    if block is None:
+        from lisa_tdi_native import secondary_mode_covariance
+        raw=secondary_mode_covariance(*args,budget-size,terms)
+        return SpectralSecondaryModel(*identity,raw)
+    from lisa_tdi_native import secondary_mode_covariance_block
+    raw=secondary_mode_covariance_block(*args,*block,budget-size,terms)
+    return SpectralSecondaryBlock(*identity,*block,raw)

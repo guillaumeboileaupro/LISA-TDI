@@ -2,7 +2,7 @@
 use pyo3::prelude::*;
 use pyo3::exceptions::{PyValueError,PyMemoryError};
 use pyo3::types::PyBytes;
-use lisa_tdi_kernels::{Error,retarded::DelayTable,spectral_secondary::{Geometry,Window,covariance}};
+use lisa_tdi_kernels::{Error,retarded::DelayTable,spectral_secondary::{Geometry,Window,SegmentRange,covariance,covariance_block}};
 
 #[pyfunction]
 pub fn secondary_mode_covariance<'py>(py:Python<'py>,times:Vec<f64>,delays:Vec<[f64;6]>,
@@ -10,6 +10,30 @@ pub fn secondary_mode_covariance<'py>(py:Python<'py>,times:Vec<f64>,delays:Vec<[
     segment_samples:usize,overlap_samples:usize,segment_count:usize,window:&str,
     detrend_mean:bool,bins:Vec<usize>,frequencies:Vec<f64>,weights:Vec<[f64;12]>,
     max_working_bytes:usize,max_terms:usize)->PyResult<Bound<'py,PyBytes>>{
+    pack_covariance(py,times,delays,rates,start_s,cadence_s,generation,aet,
+        segment_samples,overlap_samples,segment_count,window,detrend_mean,bins,frequencies,weights,
+        None,max_working_bytes,max_terms)
+}
+
+#[pyfunction]
+pub fn secondary_mode_covariance_block<'py>(py:Python<'py>,times:Vec<f64>,delays:Vec<[f64;6]>,
+    rates:Vec<[f64;6]>,start_s:f64,cadence_s:f64,generation:usize,aet:bool,
+    segment_samples:usize,overlap_samples:usize,segment_count:usize,window:&str,
+    detrend_mean:bool,bins:Vec<usize>,frequencies:Vec<f64>,weights:Vec<[f64;12]>,
+    left:(usize,usize),right:(usize,usize),max_working_bytes:usize,max_terms:usize)
+    ->PyResult<Bound<'py,PyBytes>>{
+    pack_covariance(py,times,delays,rates,start_s,cadence_s,generation,aet,
+        segment_samples,overlap_samples,segment_count,window,detrend_mean,bins,frequencies,weights,
+        Some((SegmentRange{first:left.0,count:left.1},SegmentRange{first:right.0,count:right.1})),
+        max_working_bytes,max_terms)
+}
+
+fn pack_covariance<'py>(py:Python<'py>,times:Vec<f64>,delays:Vec<[f64;6]>,
+    rates:Vec<[f64;6]>,start_s:f64,cadence_s:f64,generation:usize,aet:bool,
+    segment_samples:usize,overlap_samples:usize,segment_count:usize,window:&str,
+    detrend_mean:bool,bins:Vec<usize>,frequencies:Vec<f64>,weights:Vec<[f64;12]>,
+    block:Option<(SegmentRange,SegmentRange)>,max_working_bytes:usize,max_terms:usize)
+    ->PyResult<Bound<'py,PyBytes>>{
     let window=match window{"hann"=>Window::PeriodicHann,"boxcar"=>Window::Boxcar,
         _=>return Err(PyValueError::new_err("unknown Fourier window"))};
     // Charge decoded numeric inputs and simultaneous packed output.
@@ -23,7 +47,11 @@ pub fn secondary_mode_covariance<'py>(py:Python<'py>,times:Vec<f64>,delays:Vec<[
         let g=Geometry{segment_samples,overlap_samples,segment_count,window,detrend_mean,bins:&bins};
         // The native calculation already charges two dense output matrices;
         // packing happens after its temporary buffers have been freed.
-        covariance(&table,start_s,cadence_s,generation,aet,&g,&frequencies,&weights,budget,max_terms)
+        match block{
+            Some((left,right))=>covariance_block(&table,start_s,cadence_s,generation,aet,&g,
+                &frequencies,&weights,left,right,budget,max_terms),
+            None=>covariance(&table,start_s,cadence_s,generation,aet,&g,&frequencies,&weights,budget,max_terms),
+        }
     }).map_err(|e|match e{Error::Allocation=>PyMemoryError::new_err("spectral covariance exceeds numeric byte budget"),
         _=>PyValueError::new_err(format!("native spectral covariance: {e:?}"))})?;
     PyBytes::new_with(py,values.len()*8,|buf|{

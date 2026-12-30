@@ -30,6 +30,7 @@ fn lisa_tdi_native(module: &Bound<'_,PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(sampled_michelson_tap_plan,module)?)?;
     module.add_function(wrap_pyfunction!(sampled_secondary_tap_plan,module)?)?;
     module.add_function(wrap_pyfunction!(spectral_secondary::secondary_mode_covariance,module)?)?;
+    module.add_function(wrap_pyfunction!(spectral_secondary::secondary_mode_covariance_block,module)?)?;
     module.add_class::<broadband::NativeConstellation>()?;
     module.add_class::<broadband::NativeSampledStrain>()?;
     module.add_class::<broadband::NativeFrozenSkyTransfer>()?;
