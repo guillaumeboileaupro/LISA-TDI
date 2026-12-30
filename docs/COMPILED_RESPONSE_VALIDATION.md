@@ -183,3 +183,24 @@ epoch, and separately compares distant windows on a 1000-segment affine
 record under a budget rejecting its dense covariance. Native computation
 does not materialize the full matrix or the intervening sample support
 for a tile.
+
+#### Recorded exact block qualification
+
+[PR #22](https://github.com/guillaumeboileaupro/LISA-TDI/pull/22), [ordinary/native CI 52746795674](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52746795674) and [ESA CI 52746795716](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52746795716) passed (14 Rust tests and 65 integration tests). [Machine-readable measurements](results/direct-secondary-spectral-blocks-crema.json) preserve the pilot output and the distant-block fixture log measurements.
+
+| Qualification | Measured result |
+|---|---:|
+| CReMA epochs | 0, 91, 182, 273 days |
+| Maximum covariance reconstruction error | 0 (bit-identical) |
+| Block assembly time per epoch | 0.607..0.610 s |
+| Largest tile output | 4,608 bytes |
+| CReMA numeric budget | 1,100,000 bytes |
+| Distant affine fixture observation | 1,000 segments, 12,000 real coordinates |
+| Distant rectangular tile | 24 x 36 |
+| Distant tile output | 6,912 bytes |
+| Distant fixture numeric budget | 200,000 bytes |
+| Dense output alone (rejected) | 1,152,000,000 bytes |
+| Distant fixture scaled error against independent oracle | 5.980e-13 |
+| Distant tile compute time | 0.000875 s |
+
+The complete four-epoch pilot took 24.13 s with 106,244 KiB peak RSS, including Python oracles and other qualification work. Numeric budgets are not process RSS bounds. Timing is runner-specific. The exact tile construction neither supplies a distributed scheduler implementation nor a scalable block factorization; it preserves all cross-correlations. Full calibrated multicomponent and full topology noise, wider near-null bands and the remaining block/sparse scaling gates are unchanged within TDI-04.1f.2b.
