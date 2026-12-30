@@ -15,6 +15,8 @@ a wider band measures it by sampling on the longest one.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from typing import Callable
 import json
 from pathlib import Path
 import resource
@@ -29,7 +31,7 @@ from gw_core.time_varying_fourier import TimeVaryingFourierContract, TimeVarying
 from lisa_tdi.compiled_response import SECONDARY_CHANNELS
 from lisa_tdi.native_broadband import NativeGeometry
 from lisa_tdi.retarded import TabulatedDelays
-from lisa_tdi.spectral_secondary import spectral_covariance_band, spectral_secondary_model
+from lisa_tdi.spectral_secondary import spectral_covariance_band, spectral_secondary_model, split_carrier_model
 from finite_secondary_covariance_pilot import DAYS
 from moving_arm_laser_pilot import EPOCH, HASHES
 from near_null_pilot import secondary_weights
@@ -41,7 +43,7 @@ SHORT,BANDWIDTH = 8,2
 DENSITY,BAND_NODES = 512,1024
 CUTOFF_HZ = 1e-4
 WIDE,WIDE_NODES,DRAWS = 8,2048,200
-BUDGET = dict(max_working_bytes=8_000_000_000,max_terms=2_000_000_000_000)
+BUDGET = dict(max_working_bytes=8_000_000_000,max_terms=50_000_000_000_000)
 
 
 def observation(bins,segments):
@@ -52,10 +54,25 @@ def observation(bins,segments):
         f"ESA-CReMA-TCB-{EPOCH}",0,"zero-mean Gaussian secondary fixture")
 
 
-def measure(nodes,low=0.):
-    df = (RATE/2-low)/nodes
-    f = low+(np.arange(nodes)+.5)*df
-    return f,secondary_weights(f,df)
+@dataclass(frozen=True)
+class Noise:
+    """Primitive topology, its variances per node and carrier calibration."""
+    channels: tuple
+    weights: Callable
+    calibration: object = None
+
+    def measure(self,nodes,low=0.):
+        df = (RATE/2-low)/nodes
+        f = low+(np.arange(nodes)+.5)*df
+        return f,self.weights(f,df)
+
+    def dense(self,o,tab,f,w):
+        if self.calibration is None:
+            return spectral_secondary_model(o,tab,f,w,**options())
+        return split_carrier_model(o,tab,f,w,calibration=self.calibration,primitive_channels=self.channels,**options())
+
+
+REDUCED = Noise(SECONDARY_CHANNELS,secondary_weights)
 
 
 def options():
@@ -63,9 +80,9 @@ def options():
                 spectral_measure_id="illustrative levels",**BUDGET)
 
 
-def band(o,tab,nodes,bandwidth,workers,low=0.):
-    return spectral_covariance_band(o,tab,*measure(nodes,low),primitive_channels=SECONDARY_CHANNELS,
-        bandwidth=bandwidth,workers=workers,**options())
+def band(o,tab,nodes,bandwidth,workers,low=0.,noise=REDUCED):
+    return spectral_covariance_band(o,tab,*noise.measure(nodes,low),primitive_channels=noise.channels,
+        calibration=noise.calibration,bandwidth=bandwidth,workers=workers,**options())
 
 
 def synthetic(o,coefficients):
@@ -78,17 +95,17 @@ def unpack(b):
     return np.block([[b.block(i,j) for j in range(count)] for i in range(count)])
 
 
-def dense_covariance(o,tab,nodes,workers,low):
+def dense_covariance(o,tab,nodes,workers,low,noise):
     """Exact dense covariance, summing independent groups of nodes."""
-    f,w = measure(nodes,low)
+    f,w = noise.measure(nodes,low)
     groups = np.array_split(np.arange(nodes),4*workers)
     with ThreadPoolExecutor(workers) as pool:
-        return sum(pool.map(lambda g:spectral_secondary_model(o,tab,f[g],w[g],**options()).covariance,groups))
+        return sum(pool.map(lambda g:noise.dense(o,tab,f[g],w[g]).covariance,groups))
 
 
-def truncation(tab,bins,segments,workers,widths,low=0.):
+def truncation(tab,bins,segments,workers,widths,low=0.,noise=REDUCED):
     """Moments of NLL(band)-NLL(dense) for data drawn from the dense model."""
-    c = dense_covariance(observation(bins,segments),tab,DENSITY*segments,workers,low)
+    c = dense_covariance(observation(bins,segments),tab,DENSITY*segments,workers,low,noise)
     sd = np.sqrt(np.diag(c))
     corr = c/sd[:,None]/sd
     chol = np.linalg.cholesky(corr)
@@ -109,20 +126,20 @@ def truncation(tab,bins,segments,workers,widths,low=0.):
     return out
 
 
-def native_band(tab,bins,workers):
+def native_band(tab,bins,workers,noise=REDUCED):
     """Native blocks and likelihood against the native dense model."""
     o = observation(bins,SHORT)
-    dense = spectral_secondary_model(o,tab,*measure(BAND_NODES),**options())
+    dense = noise.dense(o,tab,*noise.measure(BAND_NODES))
     q = o.dimension//SHORT
     separation = abs(np.subtract.outer(np.arange(SHORT),np.arange(SHORT))).repeat(q,0).repeat(q,1)
-    b = band(o,tab,BAND_NODES,BANDWIDTH,workers)
+    b = band(o,tab,BAND_NODES,BANDWIDTH,workers,noise=noise)
     np.testing.assert_array_equal(unpack(b),np.where(separation<=BANDWIDTH,dense.covariance,0.))
     sd = np.sqrt(np.diag(dense.covariance))
     chol = np.linalg.cholesky(dense.covariance/sd[:,None]/sd)
     data = synthetic(o,sd*(chol@np.random.default_rng(20261230).standard_normal(len(sd))))
-    full = band(o,tab,BAND_NODES,SHORT-1,workers).factor(**BUDGET).nll(data)
+    full = band(o,tab,BAND_NODES,SHORT-1,workers,noise=noise).factor(**BUDGET).nll(data)
     try:
-        band(o,tab,BAND_NODES,1,workers).factor(**BUDGET)
+        band(o,tab,BAND_NODES,1,workers,noise=noise).factor(**BUDGET)
         rejected = False
     except ValueError as error:
         rejected = "positive definite" in str(error)
