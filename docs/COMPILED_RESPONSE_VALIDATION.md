@@ -427,7 +427,44 @@ The other noises change by up to 1.0%, because sideband differencing feeds
 carrier readout back at the beatnote-to-modulation frequency ratio.
 [Measurements](results/split-carrier-spectral-crema.json).
 
-These are local results; CI is pending. Beatnotes remain synthetic and
-constant: drifting beatnotes break the exact cancellation and are not
-quantified here. Ranging is perfect, and modulation noise uses the LISA
+CI passed on [PR #28](https://github.com/guillaumeboileaupro/LISA-TDI/pull/28): [normal](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52774168822) and [ESA](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52774168917).
+Beatnotes in this section are synthetic and constant; the next section adds
+their drift. Ranging is perfect, and modulation noise uses the LISA
 Instrument 2.3.0 defaults, not a mission calibration.
+
+#### Linear beatnote drift (TDI-04.1f.2b)
+
+`BeatnoteDrift` adds gains(t) = gains + rates (t - reference_s) to the sideband
+model. Each term uses the gains at the retarded epoch where it acts. The
+correction either follows the drift (tracked) or keeps the reference gains
+(frozen, a control case).
+
+In TDI-2, both beams cross each arm at delays with the same sum, so a tracked
+linear drift cancels exactly for static arms, equal or not. The remainder is
+the drift times the arm-length change rate. TDI-1 has no such cancellation.
+
+| Local qualification | Result |
+|---|---:|
+| Full complex CSD against nested equations, TDI-1/2, tracked and frozen | 3.40e-15 |
+| Clock rms per unit clock, TDI-2, static unequal arms, tracked | 2.77e-16 |
+| Same, affine moving arms | 9.59e-8 |
+| Same, TDI-1, equal arms | 1.36e-4 |
+
+The last three rows use synthetic drift rates far above the orbital ones.
+
+CReMA budget, largest of four epochs, as clock variance over identical noise
+with perfect clocks. Lasers are free-running: SCI beatnotes drift with the
+derivative of the light-time rate, at most 0.93 Hz/s, and REF beatnotes are
+constant. Age is the time between the reference gains and the first sample.
+
+| Correction | Age | A | E | T |
+|---|---|---:|---:|---:|
+| Tracked | 1 hour to 10 days | < 1e-14 | < 1e-14 | < 1e-14 |
+| Frozen | 1 hour | 9.8e-7 | 3.4e-6 | 1.0e-6 |
+| Frozen | 1 day | 5.5e-4 | 1.9e-3 | 5.7e-4 |
+| Frozen | 10 days | 0.055 | 0.19 | 0.057 |
+
+These are local results; CI is pending. The drift is linear even at 10 days,
+where the true Doppler curves. Tracking assumes exact knowledge of the
+beatnotes. Locked lasers and a frequency plan, which would change the drift
+rates, are not modelled.

@@ -4,10 +4,11 @@
 //! LISA-Noise owns the 18 local carrier measurements over 39 primitives,
 //! labelled by receiver-first MOSAs. This layer owns the intermediary
 //! combinations and maps MOSA ij to the sender-first directed link ji.
-//! Calibration is fixed over the observation. `eta_response` propagates
+//! Calibration is fixed, or drifts linearly with `drifting_response`.
+//! `eta_response` propagates
 //! clock noise uncorrected; `clock_corrected_response` removes it with the
 //! SCI and REF sidebands. Ranging is assumed perfect in both.
-use crate::{Error,retarded::{LINKS,LinkResponse,REVERSE,Telescope}};
+use crate::{Error,retarded::{Drift,LINKS,LinkResponse,REVERSE,Telescope}};
 use lisa_noise_kernels::{carrier::{self,Term,ADJACENT,CARRIERS,MOSAS,PRIMITIVES},sideband};
 
 pub use lisa_noise_kernels::carrier::{DRIVER_LABELS,PRIMITIVES as DRIVERS};
@@ -78,9 +79,33 @@ fn eta_rows(here:usize,there:usize)->Vec<(usize,f64,bool)>{
 pub fn eta_response(gains:&[f64;CARRIERS],optical:&[f64;6])->Result<LinkResponse,Error>{
     let terms=carrier::carrier_terms(gains,optical).map_err(noise_error)?;
     let (local,delayed)=combine(&terms,PRIMITIVES,eta_rows)?;
-    let response=LinkResponse{drivers:PRIMITIVES,local,delayed,telescope:None};
+    let response=LinkResponse{drivers:PRIMITIVES,local,delayed,telescope:None,drift:None};
     response.validate()?;
     Ok(response)
+}
+
+/// Rows of the differential clock measurement r_ij.
+fn difference_rows(here:usize,there:usize,modulation:&[f64;6])->Vec<(usize,f64,bool)>{
+    let (sci_sb,ref_sb)=(sideband::SCI_SB,sideband::REF_SB);
+    let c=1./modulation[there];
+    let mut rows=vec![(sci_sb+here,c,false),(SCI+here,-c,false)];
+    for (mosa,sign,at_emission) in [(there,-1.,true),(here,1.,false)]{
+        if !retained(mosa){
+            let l=ADJACENT[mosa];
+            rows.extend([(ref_sb+l,sign*c,at_emission),(REF+l,-sign*c,at_emission)]);
+        }
+    }
+    rows
+}
+
+/// Clock coefficient of each link measurement at its receiver and sender.
+fn couplings(local:&Terms,delayed:&Terms)->[(f64,f64);6]{
+    let clock=|v:&[(usize,f64)],spacecraft:usize|v.iter()
+        .find(|t|t.0==CLOCK+spacecraft-1).map_or(0.,|t|t.1);
+    std::array::from_fn(|l|{
+        let (sender,receiver)=LINKS[l];
+        (clock(&local[l],receiver),clock(&delayed[l],sender))
+    })
 }
 
 /// Eta with clock noise removed along every TDI path. With m the modulation
@@ -97,26 +122,33 @@ pub fn clock_corrected_response(gains:&[f64;sideband::MEASUREMENTS],optical:&[f6
     modulation:&[f64;6])->Result<LinkResponse,Error>{
     let terms=sideband::terms(gains,optical,modulation).map_err(noise_error)?;
     let (local,delayed)=combine(&terms,sideband::PRIMITIVES,eta_rows)?;
-    let (sci_sb,ref_sb)=(sideband::SCI_SB,sideband::REF_SB);
-    let (r_local,r_delayed)=combine(&terms,sideband::PRIMITIVES,|here,there|{
-        let c=1./modulation[there];
-        let mut rows=vec![(sci_sb+here,c,false),(SCI+here,-c,false)];
-        for (mosa,sign,at_emission) in [(there,-1.,true),(here,1.,false)]{
-            if !retained(mosa){
-                let l=ADJACENT[mosa];
-                rows.extend([(ref_sb+l,sign*c,at_emission),(REF+l,-sign*c,at_emission)]);
-            }
-        }
-        rows
-    })?;
-    let clock=|v:&[(usize,f64)],spacecraft:usize|v.iter()
-        .find(|t|t.0==CLOCK+spacecraft-1).map_or(0.,|t|t.1);
-    let coupling=std::array::from_fn(|l|{
-        let (sender,receiver)=LINKS[l];
-        (clock(&local[l],receiver),clock(&delayed[l],sender))
-    });
+    let (r_local,r_delayed)=combine(&terms,sideband::PRIMITIVES,|h,t|difference_rows(h,t,modulation))?;
+    let coupling=couplings(&local,&delayed);
     let response=LinkResponse{drivers:sideband::PRIMITIVES,local,delayed,
-        telescope:Some(Box::new(Telescope{coupling,local:r_local,delayed:r_delayed}))};
+        telescope:Some(Box::new(Telescope{coupling,local:r_local,delayed:r_delayed})),drift:None};
+    response.validate()?;
+    Ok(response)
+}
+
+/// Clock correction with gains(t) = gains + rates (t - reference_s). Only
+/// beatnote readout gains drift; optical and modulation ratios stay fixed.
+/// tracked: the correction weights follow the drifting beatnotes, otherwise
+/// they keep their reference value while the instrument drifts.
+pub fn drifting_response(gains:&[f64;sideband::MEASUREMENTS],optical:&[f64;6],
+    modulation:&[f64;6],rates:&[f64;sideband::MEASUREMENTS],reference_s:f64,tracked:bool)
+    ->Result<LinkResponse,Error>{
+    let mut response=clock_corrected_response(gains,optical,modulation)?;
+    // The graph is affine in the gains: only the local clock readout of each
+    // measurement varies. Building it directly keeps tiny rates exact.
+    let terms:Vec<Term>=rates.iter().enumerate().map(|(row,&rate)|Term{
+        measurement:row,
+        primitive:CLOCK+(MOSAS[row%6].as_bytes()[0]-b'1') as usize,
+        reception:None,coefficient:-rate}).collect();
+    let (local,delayed)=combine(&terms,sideband::PRIMITIVES,eta_rows)?;
+    let (r_local,r_delayed)=combine(&terms,sideband::PRIMITIVES,|h,t|difference_rows(h,t,modulation))?;
+    let coupling=if tracked{couplings(&local,&delayed)}else{[(0.,0.);6]};
+    response.drift=Some(Box::new(Drift{reference_s,local,delayed,
+        telescope:Telescope{coupling,local:r_local,delayed:r_delayed}}));
     response.validate()?;
     Ok(response)
 }
@@ -198,5 +230,40 @@ mod tests{
             }
         }
         assert!(clock_corrected_response(&g,&[1.;6],&[0.;6]).is_err());
+    }
+
+    #[test]
+    fn linear_beatnote_drift(){
+        let m=[2.4e-1,2.401e-1,2.401e-1,2.4e-1,2.4e-1,2.401e-1];
+        let mut g=[0.;sideband::MEASUREMENTS];let mut v=[0.;sideband::MEASUREMENTS];
+        for i in 0..6{
+            g[i]=0.01*(i as f64-2.);v[i]=1e-6*(i as f64-1.5);
+            g[18+i]=g[i]+m[REVERSE[i]]-m[i];g[24+i]=m[ADJACENT[i]]-m[i];
+            v[18+i]=v[i];
+        }
+        let t=[-1000.,2000.];
+        let delays=DelayTable::new(&t,&[[8.1,8.2,8.3,8.4,8.5,8.6];2],&[[0.;6];2]).unwrap();
+        let geometry=Geometry{segment_samples:8,overlap_samples:4,segment_count:2,
+            window:Window::PeriodicHann,detrend_mean:true,bins:&[1,3]};
+        let f=[0.009,0.041,0.073];
+        let mut clock=vec![0.;3*sideband::PRIMITIVES];
+        for n in 0..3{for q in CLOCK..CLOCK+3{clock[n*sideband::PRIMITIVES+q]=1.;}}
+        let all=SegmentRange{first:0,count:2};
+        let run=|r:&LinkResponse|covariance_modes(&delays,r,80.,4.,2,true,&geometry,&f,
+            Measure::Independent(&clock),all,all,4_000_000,40_000_000).unwrap();
+        let largest=|c:&[f64]|(0..24).map(|i|c[i*25]).fold(0.,f64::max);
+        let raw={let mut r=clock_corrected_response(&g,&[1.;6],&m).unwrap();r.telescope=None;largest(&run(&r))};
+        // Static arms: linear drift cancels in TDI-2 only if it is tracked.
+        let tracked=largest(&run(&drifting_response(&g,&[1.;6],&m,&v,-900.,true).unwrap()));
+        let frozen=largest(&run(&drifting_response(&g,&[1.;6],&m,&v,-900.,false).unwrap()));
+        assert!(tracked<1e-24*raw,"{tracked:e} {raw:e}");
+        assert!(frozen>1e-12*raw,"{frozen:e} {raw:e}");
+        // Zero rates reproduce constant beatnotes.
+        let a=run(&clock_corrected_response(&g,&[1.;6],&m).unwrap());
+        let b=run(&drifting_response(&g,&[1.;6],&m,&[0.;sideband::MEASUREMENTS],0.,true).unwrap());
+        assert_eq!(a,b);
+        v[0]=f64::NAN;
+        assert!(drifting_response(&g,&[1.;6],&m,&v,0.,true).is_err());
+        assert!(drifting_response(&g,&[1.;6],&m,&[0.;sideband::MEASUREMENTS],f64::NAN,true).is_err());
     }
 }
