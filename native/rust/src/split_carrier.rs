@@ -7,8 +7,9 @@
 //! Calibration is fixed, or drifts linearly with `drifting_response`.
 //! `eta_response` propagates
 //! clock noise uncorrected; `clock_corrected_response` removes it with the
-//! SCI and REF sidebands. Ranging is assumed perfect in both.
-use crate::{Error,retarded::{Drift,LINKS,LinkResponse,REVERSE,Telescope}};
+//! SCI and REF sidebands. The processing knows the true delays unless
+//! `with_ranging_error` gives it biased ones.
+use crate::{Error,retarded::{Drift,LINKS,LinkResponse,REVERSE,Ranging,Telescope}};
 use lisa_noise_kernels::{carrier::{self,Term,ADJACENT,CARRIERS,MOSAS,PRIMITIVES},sideband};
 
 pub use lisa_noise_kernels::carrier::{DRIVER_LABELS,PRIMITIVES as DRIVERS};
@@ -35,8 +36,15 @@ fn noise_error(e:lisa_noise_kernels::Error)->Error{
 /// so exact measurement cancellations never become phase subtractions.
 fn combine(terms:&[Term],drivers:usize,rows:impl Fn(usize,usize)->Vec<(usize,f64,bool)>)
     ->Result<(Terms,Terms),Error>{
-    let mut local:Terms=std::array::from_fn(|_|Vec::new());
-    let mut delayed=local.clone();
+    let [local,delayed,_]=combine_epochs(terms,drivers,1,rows)?;
+    Ok((local,delayed))
+}
+
+/// As combine, with light received from the link in epoch `received`: 1 when
+/// it shares the delay applied by the processing, 2 to keep it separate.
+fn combine_epochs(terms:&[Term],drivers:usize,received:usize,
+    rows:impl Fn(usize,usize)->Vec<(usize,f64,bool)>)->Result<[Terms;3],Error>{
+    let mut epochs:[Terms;3]=std::array::from_fn(|_|std::array::from_fn(|_|Vec::new()));
     for link in 0..6{
         let (sender,receiver)=LINKS[link];
         let (here,there)=(REVERSE[link],link);
@@ -44,24 +52,24 @@ fn combine(terms:&[Term],drivers:usize,rows:impl Fn(usize,usize)->Vec<(usize,f64
         if MOSAS[here]!=format!("{receiver}{sender}") || MOSAS[there]!=format!("{sender}{receiver}"){
             return Err(Error::InvalidInput);
         }
-        let mut sums=[vec![0.;drivers],vec![0.;drivers]];
+        let mut sums=[vec![0.;drivers],vec![0.;drivers],vec![0.;drivers]];
         for (row,scale,at_emission) in rows(here,there){
             for t in terms.iter().filter(|t|t.measurement==row){
                 let epoch=match (t.reception,at_emission){
                     (None,false)=>0,
                     (None,true)=>1,
-                    (Some(r),false) if r==here=>1,
+                    (Some(r),false) if r==here=>received,
                     // A delayed SCI would need a second, different link.
                     _=>return Err(Error::InvalidInput),
                 };
                 sums[epoch][t.primitive]+=scale*t.coefficient;
             }
         }
-        for (out,row) in [&mut local[link],&mut delayed[link]].into_iter().zip(&sums){
-            out.extend(row.iter().enumerate().filter(|(_,c)|**c!=0.).map(|(a,&c)|(a,c)));
+        for (out,row) in epochs.iter_mut().zip(&sums){
+            out[link].extend(row.iter().enumerate().filter(|(_,c)|**c!=0.).map(|(a,&c)|(a,c)));
         }
     }
-    Ok((local,delayed))
+    Ok(epochs)
 }
 
 /// For link ji received on MOSA ij, with D the link's differentiated delay:
@@ -79,7 +87,7 @@ fn eta_rows(here:usize,there:usize)->Vec<(usize,f64,bool)>{
 pub fn eta_response(gains:&[f64;CARRIERS],optical:&[f64;6])->Result<LinkResponse,Error>{
     let terms=carrier::carrier_terms(gains,optical).map_err(noise_error)?;
     let (local,delayed)=combine(&terms,PRIMITIVES,eta_rows)?;
-    let response=LinkResponse{drivers:PRIMITIVES,local,delayed,telescope:None,drift:None};
+    let response=LinkResponse{drivers:PRIMITIVES,local,delayed,telescope:None,drift:None,ranging:None};
     response.validate()?;
     Ok(response)
 }
@@ -125,7 +133,7 @@ pub fn clock_corrected_response(gains:&[f64;sideband::MEASUREMENTS],optical:&[f6
     let (r_local,r_delayed)=combine(&terms,sideband::PRIMITIVES,|h,t|difference_rows(h,t,modulation))?;
     let coupling=couplings(&local,&delayed);
     let response=LinkResponse{drivers:sideband::PRIMITIVES,local,delayed,
-        telescope:Some(Box::new(Telescope{coupling,local:r_local,delayed:r_delayed})),drift:None};
+        telescope:Some(Box::new(Telescope{coupling,local:r_local,delayed:r_delayed})),drift:None,ranging:None};
     response.validate()?;
     Ok(response)
 }
@@ -149,6 +157,30 @@ pub fn drifting_response(gains:&[f64;sideband::MEASUREMENTS],optical:&[f64;6],
     let coupling=if tracked{couplings(&local,&delayed)}else{[(0.,0.);6]};
     response.drift=Some(Box::new(Drift{reference_s,local,delayed,
         telescope:Telescope{coupling,local:r_local,delayed:r_delayed}}));
+    response.validate()?;
+    Ok(response)
+}
+
+/// Give the processing measured delays, true + bias + rate (t - reference_s)
+/// per directed link, instead of the true ones. The received light keeps the
+/// true delay in SCI and its sideband; every delay applied afterwards, in xi,
+/// eta, TDI and the clock correction, uses the measured one. The response
+/// must come from the same calibration; modulation is None without sidebands.
+pub fn with_ranging_error(mut response:LinkResponse,gains:&[f64],optical:&[f64;6],
+    modulation:Option<&[f64;6]>,bias_s:&[f64;6],rate:&[f64;6],reference_s:f64)->Result<LinkResponse,Error>{
+    let bad=|_|Error::InvalidInput;
+    let terms=match modulation{
+        None=>carrier::carrier_terms(gains.try_into().map_err(bad)?,optical),
+        Some(m)=>sideband::terms(gains.try_into().map_err(bad)?,optical,m),
+    }.map_err(noise_error)?;
+    if response.telescope.is_some()!=modulation.is_some(){return Err(Error::InvalidInput);}
+    let [_,delayed,received]=combine_epochs(&terms,response.drivers,2,eta_rows)?;
+    response.delayed=delayed;
+    let mut received_difference:Terms=std::array::from_fn(|_|Vec::new());
+    if let (Some(t),Some(m))=(&mut response.telescope,modulation){
+        [_,t.delayed,received_difference]=combine_epochs(&terms,response.drivers,2,|h,s|difference_rows(h,s,m))?;
+    }
+    response.ranging=Some(Box::new(Ranging{reference_s,bias_s:*bias_s,rate:*rate,received,received_difference}));
     response.validate()?;
     Ok(response)
 }
@@ -265,5 +297,38 @@ mod tests{
         v[0]=f64::NAN;
         assert!(drifting_response(&g,&[1.;6],&m,&v,0.,true).is_err());
         assert!(drifting_response(&g,&[1.;6],&m,&[0.;sideband::MEASUREMENTS],f64::NAN,true).is_err());
+    }
+
+    #[test]
+    fn ranging_error_leaves_laser_noise_linearly(){
+        let t=[-1000.,2000.];
+        let delays=DelayTable::new(&t,&[[8.1,8.2,8.3,8.4,8.5,8.6];2],&[[0.;6];2]).unwrap();
+        let geometry=Geometry{segment_samples:8,overlap_samples:4,segment_count:2,
+            window:Window::PeriodicHann,detrend_mean:true,bins:&[1,3]};
+        let f=[0.009,0.041,0.073];let all=SegmentRange{first:0,count:2};
+        let weights=|laser:bool|{let mut w=vec![0.;3*PRIMITIVES];
+            for n in 0..3{for a in 0..PRIMITIVES{if (a<6)==laser{w[n*PRIMITIVES+a]=1.;}}}w};
+        let run=|r:&LinkResponse,w:&[f64]|covariance_modes(&delays,r,80.,4.,2,true,&geometry,&f,
+            Measure::Independent(w),all,all,4_000_000,40_000_000).unwrap();
+        let largest=|c:&[f64]|(0..24).map(|i|c[i*25]).fold(0.,f64::max);
+        let (gains,optical)=([0.1;CARRIERS],[1.;6]);
+        let base=eta_response(&gains,&optical).unwrap();
+        let biased=|e:f64,rate:f64|with_ranging_error(base.clone(),&gains,&optical,None,
+            &[e,-2.*e,0.5*e,e,-e,3.*e],&[rate;6],-900.).unwrap();
+        let laser=weights(true);
+        let exact=largest(&run(&base,&laser));
+        let (small,large)=(largest(&run(&biased(1e-6,0.),&laser)),largest(&run(&biased(1e-5,0.),&laser)));
+        assert!(small>1e6*exact,"{small:e} {exact:e}");
+        assert!((large/small-100.).abs()<1e-2,"{}",large/small);
+        // No error: same covariance as the model without ranging.
+        let other=weights(false);
+        let (a,b)=(run(&base,&other),run(&biased(0.,0.),&other));
+        for i in 0..24{for j in 0..24{assert!((a[i*24+j]-b[i*24+j]).abs()<1e-13*(a[i*25]*a[j*25]).sqrt());}}
+        // Delays must stay positive and the calibration must match.
+        assert!(covariance_modes(&delays,&biased(-9.,0.),80.,4.,2,true,&geometry,&f,
+            Measure::Independent(&other),all,all,4_000_000,40_000_000).is_err());
+        assert!(with_ranging_error(base.clone(),&gains[1..],&optical,None,&[0.;6],&[0.;6],0.).is_err());
+        assert!(with_ranging_error(base.clone(),&gains,&optical,Some(&[0.2;6]),&[0.;6],&[0.;6],0.).is_err());
+        assert!(with_ranging_error(base,&gains,&optical,None,&[f64::NAN;6],&[0.;6],0.).is_err());
     }
 }

@@ -38,6 +38,32 @@ def _identity(value):
 
 
 @dataclass(frozen=True)
+class RangingError:
+    """Measured minus true delay: biases_s + rates (t - reference_s).
+
+    Six directed links in the delay table's order 12,21,13,31,23,32, sender
+    first (link 21 is received on MOSA 12). t is the reception time, on the
+    delay table's axis. The table holds the true light times; every delay
+    applied by the processing uses the measured ones. The error is a known
+    deterministic function: random ranging noise is not modelled.
+    """
+    biases_s: tuple[float, ...]
+    rates: tuple[float, ...] = (0.,)*6
+    reference_s: float = 0.
+
+    def __post_init__(self):
+        _calibration(self,biases_s=6,rates=6)
+        if not np.isfinite(self.reference_s):
+            raise ValueError("finite ranging reference time required")
+        object.__setattr__(self,"reference_s",float(self.reference_s))
+
+
+def _ranging(value):
+    if value is not None and not isinstance(value,RangingError):
+        raise ValueError("expected an explicit RangingError")
+
+
+@dataclass(frozen=True)
 class SplitCarrierCalibration:
     """Constant signed carrier calibration in the LISA-Noise conventions.
 
@@ -46,11 +72,14 @@ class SplitCarrierCalibration:
     optical_ratios: six local mean carriers over the same nominal frequency.
     Both follow MOSA order 12,21,13,31,23,32 and are held fixed over the
     observation; drifting Doppler beatnotes need an explicit error bound.
+    ranging optionally gives the processing imperfect delays.
     """
     clock_gains: tuple[float, ...]
     optical_ratios: tuple[float, ...]
+    ranging: RangingError | None = None
 
     def __post_init__(self):
+        _ranging(self.ranging)
         _calibration(self,clock_gains=18,optical_ratios=6)
         if min(self.optical_ratios)<=0:
             raise ValueError("positive optical ratios required")
@@ -92,14 +121,17 @@ class SidebandCalibration:
     beatnote offsets include the received modulation frequency difference.
     modulation_ratios: six modulation over nominal optical frequencies.
     MOSA order and all other conventions follow SplitCarrierCalibration.
-    drift optionally makes the 30 gains linear in time.
+    drift optionally makes the 30 gains linear in time, and ranging gives
+    the processing imperfect delays.
     """
     clock_gains: tuple[float, ...]
     optical_ratios: tuple[float, ...]
     modulation_ratios: tuple[float, ...]
     drift: BeatnoteDrift | None = None
+    ranging: RangingError | None = None
 
     def __post_init__(self):
+        _ranging(self.ranging)
         if self.drift is not None and not isinstance(self.drift,BeatnoteDrift):
             raise ValueError("expected an explicit BeatnoteDrift")
         _calibration(self,clock_gains=30,optical_ratios=6,modulation_ratios=6)
@@ -406,8 +438,8 @@ def split_carrier_model(observation,delays,frequencies_hz,integrated_measure,*,c
     With SidebandCalibration, measures have the 57 SPLIT_SIDEBAND_CHANNELS
     and differential sideband measurements remove clock noise along every
     TDI path. Sideband readout and modulation noise enter through that
-    correction. Its gains may drift linearly. Ranging, filtering and
-    locking are not modelled.
+    correction. Its gains may drift linearly. Either calibration accepts a
+    RangingError. Filtering and locking are not modelled.
     """
     return _spectral_secondary(observation,delays,frequencies_hz,integrated_measure,
         grid_zero_s=grid_zero_s,generation=generation,model_id=model_id,
@@ -528,9 +560,16 @@ def _spectral_secondary(observation,delays,frequencies_hz,integrated_weights,*,
         if drift is not None:
             digest.update(b"linear-beatnote-drift-v1")
             digest.update(struct.pack("<31d?",*drift.clock_gain_rates,drift.reference_s,drift.tracked))
+        if calibration.ranging is not None:
+            r=calibration.ranging
+            digest.update(b"linear-ranging-error-v1")
+            digest.update(struct.pack("<13d",*r.biases_s,*r.rates,r.reference_s))
     args=(delays.times_s.tolist(),delays.light_times_s.tolist(),delays.light_time_rates.tolist(),
         start,cadence,generation,observation.channels==("A","E","T"),s.segment_samples,
         s.overlap_samples,s.segment_count,s.window,s.detrend_mean,list(g.bins),f.tolist())
+    ranging=getattr(calibration,"ranging",None)
+    if ranging is not None:
+        ranging=(list(ranging.biases_s),list(ranging.rates),ranging.reference_s)
     identity=(observation,model_id,spectral_measure_id,channels,len(f),
               frequency_hash,weight_hash,digest.hexdigest())
     if band is not None:
@@ -539,7 +578,7 @@ def _spectral_secondary(observation,delays,frequencies_hz,integrated_weights,*,
         raw=covariance_band(*args,w.shape[2] if factor else 0,packed if factor else w.tobytes(),
             list(getattr(calibration,"clock_gains",())),list(getattr(calibration,"optical_ratios",())),
             list(modulation),*band,budget-size,terms,
-            None if drift is None else (list(drift.clock_gain_rates),drift.reference_s,drift.tracked))
+            None if drift is None else (list(drift.clock_gain_rates),drift.reference_s,drift.tracked),ranging)
         return SpectralSecondaryBand(*identity,band[0],raw)
     if calibration is not None:
         import lisa_tdi_native
@@ -550,7 +589,7 @@ def _spectral_secondary(observation,delays,frequencies_hz,integrated_weights,*,
             packed if factor else w.tobytes(),list(calibration.clock_gains),
             list(calibration.optical_ratios),list(modulation),
             [] if block is None else list(block),budget-size,terms,
-            None if drift is None else (list(drift.clock_gain_rates),drift.reference_s,drift.tracked))
+            None if drift is None else (list(drift.clock_gain_rates),drift.reference_s,drift.tracked),ranging)
         if block is None:
             return SpectralSecondaryModel(*identity,raw)
         return SpectralSecondaryBlock(*identity,*block,raw)
