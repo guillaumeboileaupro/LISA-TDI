@@ -548,6 +548,40 @@ pub(crate) fn visit_link_terms(delays:&DelayTable<'_>,response:&LinkResponse,sta
     visit_terms(delays,grid,first_sample,count,response,emit)
 }
 
+/// One retarded term of a chosen driver, before any onboard filter.
+pub struct DriverPath{
+    pub sample:usize,pub channel:usize,
+    /// Position in the requested driver list.
+    pub driver:usize,
+    pub delay_s:f64,pub weight:f64,
+    /// Doppler factor of light before it was measured.
+    pub doppler:f64,
+}
+
+/// XYZ paths of deterministic driver signals: each output sample is the sum of
+/// weight times the driver at delay_s before reception. The response must have
+/// no filter; a caller filtering the drivers applies its lags times doppler.
+#[allow(clippy::too_many_arguments)]
+pub fn driver_paths(delays:&DelayTable<'_>,response:&LinkResponse,start_s:f64,cadence_s:f64,
+    generation:usize,count:usize,drivers:&[usize],max_paths:usize)->Result<Vec<DriverPath>,Error>{
+    response.validate()?;
+    if count==0 || !start_s.is_finite() || !cadence_s.is_finite() || cadence_s<=0. || response.filter.is_some()
+        || !matches!(generation,1|2) || drivers.is_empty() || drivers.iter().any(|&a|a>=response.drivers){
+        return Err(Error::InvalidInput);
+    }
+    let mut out=Vec::new();
+    visit_link_terms(delays,response,start_s,cadence_s,generation,0,count,|sample,channel,a,delay_s,weight,light|{
+        for (driver,_) in drivers.iter().enumerate().filter(|(_,&b)|b==a){
+            if out.len()>=max_paths{return Err(Error::Allocation);}
+            if !delay_s.is_finite() || !weight.is_finite(){return Err(Error::NonFinite);}
+            out.try_reserve(1).map_err(|_|Error::Allocation)?;
+            out.push(DriverPath{sample,channel,driver,delay_s,weight,doppler:light.doppler});
+        }
+        Ok(())
+    })?;
+    Ok(out)
+}
+
 fn visit_taps(delays:&DelayTable<'_>,grid:SampleGrid,count:usize,inputs:&LinkResponse,
               mut emit:impl FnMut(usize,usize,usize,i64,f64)->Result<(),Error>)
     ->Result<(),Error>{
