@@ -1,0 +1,1771 @@
+{
+  "model": "TDI-2 AET, ESA CReMA 2.0, one glitch in one Hann segment, exact finite covariance",
+  "limitations": "illustrative noise levels and shapes, no catalogue, no filter, known arrival time and shape",
+  "cadence_s": 2.0,
+  "samples": 500,
+  "top_frequency_hz": 0.08,
+  "rise_decay_s": {
+    "fast": [
+      1.0,
+      5.0
+    ],
+    "slow": [
+      5.0,
+      50.0
+    ]
+  },
+  "relative_snr_change": {
+    "twice the frequency nodes": {
+      "AET": {
+        "test mass, 1 pm/s": 2.7734590357653133e-07,
+        "sci readout, 1 pm": 3.4420821748426533e-09,
+        "ref readout, 1 pm": 2.8437026067251736e-09,
+        "tmi readout, 1 pm": 8.685313801493066e-09,
+        "laser, 1 MHz": 6.29723828637907e-10
+      },
+      "AE": {
+        "test mass, 1 pm/s": 2.787669968196127e-07,
+        "sci readout, 1 pm": 7.681701941208985e-09,
+        "ref readout, 1 pm": 9.326007299748085e-09,
+        "tmi readout, 1 pm": 8.806162909991144e-09,
+        "laser, 1 MHz": 5.034272700932263e-07
+      }
+    },
+    "half the cadence, twice the oversampling": {
+      "AET": {
+        "test mass, 1 pm/s": 5.753048300638497e-06,
+        "sci readout, 1 pm": 0.03780490868731179,
+        "ref readout, 1 pm": 0.006799358501171859,
+        "tmi readout, 1 pm": 0.016401164871055696,
+        "laser, 1 MHz": 0.0006159305159031403
+      },
+      "AE": {
+        "test mass, 1 pm/s": 3.761012327130331e-06,
+        "sci readout, 1 pm": 0.0013037370644345403,
+        "ref readout, 1 pm": 0.0011183172183663048,
+        "tmi readout, 1 pm": 0.0022515855979513555,
+        "laser, 1 MHz": 0.002085493057916832
+      }
+    },
+    "1500 s segment": {
+      "AET": {
+        "test mass, 1 pm/s": 0.0536778776222111,
+        "sci readout, 1 pm": 0.34269642887302854,
+        "ref readout, 1 pm": 0.1113051113562693,
+        "tmi readout, 1 pm": 0.06369021224070703,
+        "laser, 1 MHz": 1.5745102782167444
+      },
+      "AE": {
+        "test mass, 1 pm/s": 0.05301274401125511,
+        "sci readout, 1 pm": 0.0051972271418339044,
+        "ref readout, 1 pm": 0.005097787623749017,
+        "tmi readout, 1 pm": 0.005248675469941455,
+        "laser, 1 MHz": 0.467670363765746
+      }
+    }
+  },
+  "epochs": [
+    {
+      "day": 0,
+      "coordinates": 480,
+      "cases": {
+        "exact ranging": {
+          "AET": {
+            "fast": {
+              "test mass, 1 pm/s": {
+                "unit": "pm/s",
+                "snr_per_unit": {
+                  "12": 28.88213740581715,
+                  "21": 28.83295906106081,
+                  "13": 29.449273253851118,
+                  "31": 29.46566572926713,
+                  "23": 28.296415977742768,
+                  "32": 28.36364993666519
+                },
+                "amplitude_for_snr_1": 0.03393780439879008,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 0.07871323091418016,
+                  "readout": 0.542052654379262
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": -1
+                }
+              },
+              "sci readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.4716952348675541,
+                  "21": 0.49925133462893756,
+                  "13": 0.4597658045854905,
+                  "31": 0.5229654987269334,
+                  "23": 0.44403605642754906,
+                  "32": 0.4812329771528036
+                },
+                "amplitude_for_snr_1": 1.912172031299048,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 9.989887345731137,
+                  "readout": 14.442054025421562
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "ref readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.444045532247732,
+                  "21": 0.49764094262906067,
+                  "13": 0.48096764219299676,
+                  "31": 0.4742478644978682,
+                  "23": 0.4973086506823658,
+                  "32": 0.42954252764925416
+                },
+                "amplitude_for_snr_1": 2.009480961749153,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 8.848153297677493,
+                  "readout": 14.437921240939492
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "tmi readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.34814297443377784,
+                  "21": 0.3484221409429061,
+                  "13": 0.3568148478247829,
+                  "31": 0.3614520943464862,
+                  "23": 0.33614824799653537,
+                  "32": 0.33969690471097574
+                },
+                "amplitude_for_snr_1": 2.76661835867357,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 10.209125254733552,
+                  "readout": 20.89454975311006
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "laser, 1 MHz": {
+                "unit": "MHz",
+                "snr_per_unit": {
+                  "12": 35.54153775333417,
+                  "21": 0.0,
+                  "13": 0.0,
+                  "31": 162.19908592348406,
+                  "23": 127.57412871517842,
+                  "32": 0.0
+                },
+                "amplitude_for_snr_1": 0.006165262857718822,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 0.06737967007625063,
+                  "readout": 0.05190751563376979
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              }
+            },
+            "slow": {
+              "test mass, 1 pm/s": {
+                "unit": "pm/s",
+                "snr_per_unit": {
+                  "12": 22.099849497623403,
+                  "21": 22.13662781864539,
+                  "13": 22.463743038692094,
+                  "31": 22.475629211138767,
+                  "23": 21.79502953075591,
+                  "32": 21.769943746475324
+                },
+                "amplitude_for_snr_1": 0.044492636473305355,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 0.09581359627510129,
+                  "readout": 0.4536139726406566
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": -1
+                }
+              },
+              "sci readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.24955313741307747,
+                  "21": 0.28164159118218,
+                  "13": 0.24330136236864758,
+                  "31": 0.2952965683894714,
+                  "23": 0.24930799601635442,
+                  "32": 0.2643888999963392
+                },
+                "amplitude_for_snr_1": 3.386426078209903,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 14.304326921428661,
+                  "readout": 31.146930320154066
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "ref readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.23402526625440712,
+                  "21": 0.2793141378923279,
+                  "13": 0.25763335205360205,
+                  "31": 0.2646152463465764,
+                  "23": 0.275008359405126,
+                  "32": 0.23234911535045022
+                },
+                "amplitude_for_snr_1": 3.5801982940995543,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 12.453712352482798,
+                  "readout": 33.50695514262577
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "tmi readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.18141897467848359,
+                  "21": 0.18037527755444666,
+                  "13": 0.1857917677982418,
+                  "31": 0.18601823476909424,
+                  "23": 0.1757505744197268,
+                  "32": 0.1770573355778371
+                },
+                "amplitude_for_snr_1": 5.375817060307594,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 14.552316542260357,
+                  "readout": 72.22314114362854
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "laser, 1 MHz": {
+                "unit": "MHz",
+                "snr_per_unit": {
+                  "12": 42.54107496882746,
+                  "21": 0.0,
+                  "13": 0.0,
+                  "31": 195.20472764525164,
+                  "23": 153.476362395428,
+                  "32": 0.0
+                },
+                "amplitude_for_snr_1": 0.00512282674739986,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 0.05653787191050893,
+                  "readout": 0.043493140939668114
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              }
+            },
+            "level_relative_sigma": {
+              "test mass": 0.5298594183217126,
+              "readout": 0.07232840759275784
+            }
+          },
+          "AE": {
+            "fast": {
+              "test mass, 1 pm/s": {
+                "unit": "pm/s",
+                "snr_per_unit": {
+                  "12": 28.333358741147965,
+                  "21": 28.354993047811046,
+                  "13": 29.343972185715522,
+                  "31": 29.3487618637198,
+                  "23": 27.90676551598271,
+                  "32": 27.88986557515029
+                },
+                "amplitude_for_snr_1": 0.03407298763210092,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 0.07816939833406868,
+                  "readout": 0.5155448843360979
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": -1
+                }
+              },
+              "sci readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.34871888761631464,
+                  "21": 0.34984264697731765,
+                  "13": 0.36600997346466096,
+                  "31": 0.3630724522262164,
+                  "23": 0.342520354547102,
+                  "32": 0.34188182527123556
+                },
+                "amplitude_for_snr_1": 2.7321659858991576,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 10.072322917946213,
+                  "readout": 18.184050284902924
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "ref readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.34815724193821557,
+                  "21": 0.34750010909408124,
+                  "13": 0.3619616120899721,
+                  "31": 0.3649695052276636,
+                  "23": 0.34231533756964166,
+                  "32": 0.33986212769163615
+                },
+                "amplitude_for_snr_1": 2.73995494329372,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 10.10011454417876,
+                  "readout": 18.242426063545206
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "tmi readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.3332239289608493,
+                  "21": 0.33467677184020933,
+                  "13": 0.34860274724448587,
+                  "31": 0.3495290372803226,
+                  "23": 0.32651516380506657,
+                  "32": 0.32607582316289074
+                },
+                "amplitude_for_snr_1": 2.8609926310585725,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 10.16671130598773,
+                  "readout": 19.65148305471915
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "laser, 1 MHz": {
+                "unit": "MHz",
+                "snr_per_unit": {
+                  "12": 1.6694153978235917,
+                  "21": 0.0,
+                  "13": 0.0,
+                  "31": 7.840503976381882,
+                  "23": 6.049445944220472,
+                  "32": 0.0
+                },
+                "amplitude_for_snr_1": 0.12754282161099867,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 0.32119043291040345,
+                  "readout": 2.0789251900361827
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              }
+            },
+            "slow": {
+              "test mass, 1 pm/s": {
+                "unit": "pm/s",
+                "snr_per_unit": {
+                  "12": 21.79451524303858,
+                  "21": 21.80272902777526,
+                  "13": 22.413994576652964,
+                  "31": 22.415672242397314,
+                  "23": 21.524842477092186,
+                  "32": 21.51827184126411
+                },
+                "amplitude_for_snr_1": 0.04461164444172172,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 0.09513293286393838,
+                  "readout": 0.42201172770725137
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": -1
+                }
+              },
+              "sci readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.17896706806515486,
+                  "21": 0.1785736875400329,
+                  "13": 0.18840152879287606,
+                  "31": 0.18678694659552453,
+                  "23": 0.17559678174673457,
+                  "32": 0.1747210348045442
+                },
+                "amplitude_for_snr_1": 5.307812555488205,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 14.304764485349875,
+                  "readout": 61.11581100555385
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "ref readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.1779429435623426,
+                  "21": 0.1782446794634916,
+                  "13": 0.18689003265422655,
+                  "31": 0.18788256820225066,
+                  "23": 0.17541973246067977,
+                  "32": 0.17448047483390255
+                },
+                "amplitude_for_snr_1": 5.32247355126382,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 14.344529573690057,
+                  "readout": 61.334616746436794
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "tmi readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.17616421857405673,
+                  "21": 0.17642949360677054,
+                  "13": 0.18487776280086046,
+                  "31": 0.1849523537878384,
+                  "23": 0.17260100937109285,
+                  "32": 0.17241108578053826
+                },
+                "amplitude_for_snr_1": 5.406797910488422,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 14.463519870054846,
+                  "readout": 64.48337627096927
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "laser, 1 MHz": {
+                "unit": "MHz",
+                "snr_per_unit": {
+                  "12": 1.3426266714308894,
+                  "21": 0.0,
+                  "13": 0.0,
+                  "31": 6.1995132101382175,
+                  "23": 4.790335467307182,
+                  "32": 0.0
+                },
+                "amplitude_for_snr_1": 0.16130298720303962,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 0.3309700732625455,
+                  "readout": 1.2900601604378126
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": -1
+                }
+              }
+            },
+            "level_relative_sigma": {
+              "test mass": 0.5385686937005251,
+              "readout": 0.08901791177030184
+            }
+          }
+        },
+        "1 m ranging errors": {
+          "AET": {
+            "fast": {
+              "test mass, 1 pm/s": {
+                "unit": "pm/s",
+                "snr_per_unit": {
+                  "12": 28.88137533284374,
+                  "21": 28.832217000105818,
+                  "13": 29.44848633942705,
+                  "31": 29.464878459814546,
+                  "23": 28.295743122349137,
+                  "32": 28.362956176523177
+                },
+                "amplitude_for_snr_1": 0.03393871117995082,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 0.07871394266886834,
+                  "readout": 0.5420481618363605
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": -1
+                }
+              },
+              "sci readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.47166106430122723,
+                  "21": 0.4992260493777144,
+                  "13": 0.4597349040790805,
+                  "31": 0.5229355081930617,
+                  "23": 0.4440123666848093,
+                  "32": 0.48119997086208477
+                },
+                "amplitude_for_snr_1": 1.91228169503229,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 9.990412889804217,
+                  "readout": 14.442593093166657
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "ref readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.4440211365015811,
+                  "21": 0.4976063267778639,
+                  "13": 0.4809382356548978,
+                  "31": 0.4742167981413261,
+                  "23": 0.49727544041551774,
+                  "32": 0.42951924162135724
+                },
+                "amplitude_for_snr_1": 2.009620750755465,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 8.848703523888801,
+                  "readout": 14.4388095872247
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "tmi readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.348119851657734,
+                  "21": 0.3483996586385504,
+                  "13": 0.3567910895748625,
+                  "31": 0.361428106375168,
+                  "23": 0.3361273254674417,
+                  "32": 0.3396750980139163
+                },
+                "amplitude_for_snr_1": 2.7668019790413987,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 10.209645932718338,
+                  "readout": 20.89590933271191
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "laser, 1 MHz": {
+                "unit": "MHz",
+                "snr_per_unit": {
+                  "12": 1555.3398105871756,
+                  "21": 1766.079070397759,
+                  "13": 1706.9001491718154,
+                  "31": 1708.6572038058748,
+                  "23": 1805.4396394409023,
+                  "32": 1524.4390202340603
+                },
+                "amplitude_for_snr_1": 0.0005538817128827824,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 0.002583896869142024,
+                  "readout": 0.004045570362858721
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              }
+            },
+            "slow": {
+              "test mass, 1 pm/s": {
+                "unit": "pm/s",
+                "snr_per_unit": {
+                  "12": 22.09949133354659,
+                  "21": 22.136275634466212,
+                  "13": 22.46337931532281,
+                  "31": 22.47526611926712,
+                  "23": 21.794708741605483,
+                  "32": 21.769617563826177
+                },
+                "amplitude_for_snr_1": 0.044493355259662144,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 0.09581372695395808,
+                  "readout": 0.4536186846138119
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": -1
+                }
+              },
+              "sci readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.249539523744553,
+                  "21": 0.2816308428324633,
+                  "13": 0.24328937563288386,
+                  "31": 0.29528364586088834,
+                  "23": 0.24929855085763453,
+                  "32": 0.26437537327726596
+                },
+                "amplitude_for_snr_1": 3.386574278722879,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 14.304831992057236,
+                  "readout": 31.14691630222726
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "ref readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.2340162042996671,
+                  "21": 0.27929943370954335,
+                  "13": 0.25762154057757103,
+                  "31": 0.26460253225970864,
+                  "23": 0.2749943928240181,
+                  "32": 0.23234026094060783
+                },
+                "amplitude_for_snr_1": 3.5803867795877706,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 12.454303139067823,
+                  "readout": 33.50767379684947
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "tmi readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.18141105533506524,
+                  "21": 0.18036754759414422,
+                  "13": 0.18578355187514858,
+                  "31": 0.18600999576798655,
+                  "23": 0.17574353659956812,
+                  "32": 0.17705007462076017
+                },
+                "amplitude_for_snr_1": 5.37605517311724,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 14.552789252437387,
+                  "readout": 72.2253613044212
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "laser, 1 MHz": {
+                "unit": "MHz",
+                "snr_per_unit": {
+                  "12": 814.7046363104208,
+                  "21": 991.2618491627305,
+                  "13": 914.3049711235935,
+                  "31": 1010.9746821023616,
+                  "23": 1031.3051617188466,
+                  "32": 824.6359283615757
+                },
+                "amplitude_for_snr_1": 0.0009696451032333909,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 0.0036190211114765073,
+                  "readout": 0.008969935908592684
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              }
+            },
+            "level_relative_sigma": {
+              "test mass": 0.5298797101581924,
+              "readout": 0.07234260038788648
+            }
+          },
+          "AE": {
+            "fast": {
+              "test mass, 1 pm/s": {
+                "unit": "pm/s",
+                "snr_per_unit": {
+                  "12": 28.332706151259107,
+                  "21": 28.354335535803926,
+                  "13": 29.343196200447167,
+                  "31": 29.34798458561123,
+                  "23": 27.90615850721903,
+                  "32": 27.889262206343982
+                },
+                "amplitude_for_snr_1": 0.03407389005138981,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 0.0781702026512326,
+                  "readout": 0.5155336398538269
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": -1
+                }
+              },
+              "sci readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.34869678301892143,
+                  "21": 0.3498201580856739,
+                  "13": 0.36598488977043664,
+                  "31": 0.3630479408664422,
+                  "23": 0.3424993861845407,
+                  "32": 0.34186055197355686
+                },
+                "amplitude_for_snr_1": 2.732353241761561,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 10.072856640937731,
+                  "readout": 18.18534462987684
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "ref readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.3481347327694636,
+                  "21": 0.3474780929551489,
+                  "13": 0.3619370723689885,
+                  "31": 0.3649445057417024,
+                  "23": 0.34229400484006484,
+                  "32": 0.3398412768881637
+                },
+                "amplitude_for_snr_1": 2.7401426361184136,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 10.10064943144418,
+                  "readout": 18.24372340213923
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "tmi readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.33320344011485004,
+                  "21": 0.3346560857451459,
+                  "13": 0.34857964856233786,
+                  "31": 0.3495058799164956,
+                  "23": 0.32649572647831704,
+                  "32": 0.32605652485682335
+                },
+                "amplitude_for_snr_1": 2.8611821930976418,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 10.167241336631268,
+                  "readout": 19.652814678096817
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "laser, 1 MHz": {
+                "unit": "MHz",
+                "snr_per_unit": {
+                  "12": 1237.565408836524,
+                  "21": 1233.2417650348425,
+                  "13": 1284.5576569811712,
+                  "31": 1293.4046641673797,
+                  "23": 1213.7270218559668,
+                  "32": 1206.1385384831822
+                },
+                "amplitude_for_snr_1": 0.0007731532347950385,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 0.002841927573611807,
+                  "readout": 0.005157830669112855
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              }
+            },
+            "slow": {
+              "test mass, 1 pm/s": {
+                "unit": "pm/s",
+                "snr_per_unit": {
+                  "12": 21.794211383853437,
+                  "21": 21.802423679234106,
+                  "13": 22.413636301750564,
+                  "31": 22.415313600366456,
+                  "23": 21.524558162366386,
+                  "32": 21.517988652341273
+                },
+                "amplitude_for_snr_1": 0.04461235822208847,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 0.09513318276387754,
+                  "readout": 0.4220141128924909
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": -1
+                }
+              },
+              "sci readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.17895992925071216,
+                  "21": 0.1785664852569058,
+                  "13": 0.188393079227075,
+                  "31": 0.18677863720371335,
+                  "23": 0.17559014382901747,
+                  "32": 0.174714352238319
+                },
+                "amplitude_for_snr_1": 5.308050614718572,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 14.30525255683327,
+                  "readout": 61.11827635691654
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "ref readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.1779357661101877,
+                  "21": 0.17823757284805306,
+                  "13": 0.18688171864534298,
+                  "31": 0.1878741473840301,
+                  "23": 0.17541302924422067,
+                  "32": 0.1744738784561059
+                },
+                "amplitude_for_snr_1": 5.322712112997209,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 14.34501876542142,
+                  "readout": 61.337081166433435
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "tmi readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.17615731471178436,
+                  "21": 0.17642253188012466,
+                  "13": 0.18486963767604514,
+                  "31": 0.18494421323106425,
+                  "23": 0.17259456746307503,
+                  "32": 0.17240468656688152
+                },
+                "amplitude_for_snr_1": 5.407035897633777,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 14.464007381967814,
+                  "readout": 64.48575150874535
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "laser, 1 MHz": {
+                "unit": "MHz",
+                "snr_per_unit": {
+                  "12": 633.4669784501426,
+                  "21": 632.5867670825082,
+                  "13": 663.2659813465473,
+                  "31": 667.3118135663076,
+                  "23": 622.8206771843345,
+                  "32": 619.2297730723988
+                },
+                "amplitude_for_snr_1": 0.0014985498228417542,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 0.004028159318613082,
+                  "readout": 0.01745293244883834
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              }
+            },
+            "level_relative_sigma": {
+              "test mass": 0.538587927961208,
+              "readout": 0.089035289580187
+            }
+          }
+        }
+      }
+    },
+    {
+      "day": 182,
+      "coordinates": 480,
+      "cases": {
+        "exact ranging": {
+          "AET": {
+            "fast": {
+              "test mass, 1 pm/s": {
+                "unit": "pm/s",
+                "snr_per_unit": {
+                  "12": 28.860886507589093,
+                  "21": 28.810207511644496,
+                  "13": 29.48898215975933,
+                  "31": 29.505117706703693,
+                  "23": 28.27235344979035,
+                  "32": 28.341208081706366
+                },
+                "amplitude_for_snr_1": 0.033892425373134354,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 0.07860614960617747,
+                  "readout": 0.54116170360198
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": -1
+                }
+              },
+              "sci readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.47353205670952314,
+                  "21": 0.48479693597827034,
+                  "13": 0.462078001634758,
+                  "31": 0.5161204448207928,
+                  "23": 0.44769753518851485,
+                  "32": 0.48749334496765195
+                },
+                "amplitude_for_snr_1": 1.9375322369708097,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 10.035850975383214,
+                  "readout": 14.58817313527518
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "ref readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.4308502919415533,
+                  "21": 0.4953244363009734,
+                  "13": 0.4733679063046521,
+                  "31": 0.47966075132315594,
+                  "23": 0.48707199941942275,
+                  "32": 0.4251226081054973
+                },
+                "amplitude_for_snr_1": 2.018878792792632,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 8.877285242454501,
+                  "readout": 14.499903670543839
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "tmi readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.34735126701162433,
+                  "21": 0.3449992509133483,
+                  "13": 0.35676187441607204,
+                  "31": 0.3593953804036122,
+                  "23": 0.33533679817930584,
+                  "32": 0.34058171982326846
+                },
+                "amplitude_for_snr_1": 2.7824509009463863,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 10.209021503131794,
+                  "readout": 20.99390280047014
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "laser, 1 MHz": {
+                "unit": "MHz",
+                "snr_per_unit": {
+                  "12": 22.972095186925813,
+                  "21": 0.0,
+                  "13": 0.0,
+                  "31": 183.29171469372008,
+                  "23": 160.61066458706856,
+                  "32": 0.0
+                },
+                "amplitude_for_snr_1": 0.005455783976220622,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 0.05942083234354114,
+                  "readout": 0.04592881291262749
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              }
+            },
+            "slow": {
+              "test mass, 1 pm/s": {
+                "unit": "pm/s",
+                "snr_per_unit": {
+                  "12": 22.08360950463633,
+                  "21": 22.12001653208464,
+                  "13": 22.49468867116458,
+                  "31": 22.50657106856124,
+                  "23": 21.77653101006929,
+                  "32": 21.75184353582406
+                },
+                "amplitude_for_snr_1": 0.04443146834556554,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 0.09567990172928484,
+                  "readout": 0.45298235902770023
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": -1
+                }
+              },
+              "sci readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.24954542492027976,
+                  "21": 0.2812431710846279,
+                  "13": 0.24357681221838126,
+                  "31": 0.29524442667819595,
+                  "23": 0.24928815778420224,
+                  "32": 0.264371447257464
+                },
+                "amplitude_for_snr_1": 3.387024138782332,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 14.290961226454908,
+                  "readout": 31.1709896683815
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "ref readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.23381240663752434,
+                  "21": 0.27912992468559206,
+                  "13": 0.2576981674624641,
+                  "31": 0.264904127599356,
+                  "23": 0.2747787576863915,
+                  "32": 0.23217974799582136
+                },
+                "amplitude_for_snr_1": 3.5825610640865024,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 12.462860122942947,
+                  "readout": 33.52535824001166
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "tmi readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.18130852159812172,
+                  "21": 0.18017257485983454,
+                  "13": 0.18605014931923455,
+                  "31": 0.18623657492737578,
+                  "23": 0.17559608590726733,
+                  "32": 0.1769478906781906
+                },
+                "amplitude_for_snr_1": 5.369514556364435,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 14.534243103099092,
+                  "readout": 72.17764201100766
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "laser, 1 MHz": {
+                "unit": "MHz",
+                "snr_per_unit": {
+                  "12": 28.00589482054287,
+                  "21": 0.0,
+                  "13": 0.0,
+                  "31": 221.82494649511523,
+                  "23": 194.04841998501206,
+                  "32": 0.0
+                },
+                "amplitude_for_snr_1": 0.004508059241308195,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 0.04959961789542715,
+                  "readout": 0.038297349893520856
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              }
+            },
+            "level_relative_sigma": {
+              "test mass": 0.5299213712171535,
+              "readout": 0.07233166614546874
+            }
+          },
+          "AE": {
+            "fast": {
+              "test mass, 1 pm/s": {
+                "unit": "pm/s",
+                "snr_per_unit": {
+                  "12": 28.310715169929047,
+                  "21": 28.33052058804253,
+                  "13": 29.384098262644365,
+                  "31": 29.3886776581947,
+                  "23": 27.881739187485774,
+                  "32": 27.866468249152007
+                },
+                "amplitude_for_snr_1": 0.034026709593079,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 0.07806193968177713,
+                  "readout": 0.51480499820911
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": -1
+                }
+              },
+              "sci readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.348104841754542,
+                  "21": 0.3499334780777533,
+                  "13": 0.3668799432747185,
+                  "31": 0.3629888211078296,
+                  "23": 0.3428036221601934,
+                  "32": 0.3412269194140822
+                },
+                "amplitude_for_snr_1": 2.725687294525128,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 10.02857087508755,
+                  "readout": 18.170450864021298
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "ref readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.34760759226419474,
+                  "21": 0.3468436116315896,
+                  "13": 0.3624886457907696,
+                  "31": 0.3653551899835415,
+                  "23": 0.34174603032140377,
+                  "32": 0.34007527244450153
+                },
+                "amplitude_for_snr_1": 2.7370625282346417,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 10.086801988142746,
+                  "readout": 18.229605489180177
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "tmi readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.332637625756874,
+                  "21": 0.334321929252044,
+                  "13": 0.34934783290801197,
+                  "31": 0.34969799032376847,
+                  "23": 0.3262985455272995,
+                  "32": 0.32585352463621914
+                },
+                "amplitude_for_snr_1": 2.8596103714355015,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 10.172113745608451,
+                  "readout": 19.627690102517448
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "laser, 1 MHz": {
+                "unit": "MHz",
+                "snr_per_unit": {
+                  "12": 1.020308826861547,
+                  "21": 0.0,
+                  "13": 0.0,
+                  "31": 8.983707788474012,
+                  "23": 7.654508012304203,
+                  "32": 0.0
+                },
+                "amplitude_for_snr_1": 0.11131261429528995,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 0.2818218371630087,
+                  "readout": 1.7278719407381835
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              }
+            },
+            "slow": {
+              "test mass, 1 pm/s": {
+                "unit": "pm/s",
+                "snr_per_unit": {
+                  "12": 21.7773600989749,
+                  "21": 21.784835092051225,
+                  "13": 22.4451375309633,
+                  "31": 22.446722183594396,
+                  "23": 21.505559068908116,
+                  "32": 21.49963950570505
+                },
+                "amplitude_for_snr_1": 0.04454993436551144,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 0.09499903817326812,
+                  "readout": 0.4214533613433414
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": -1
+                }
+              },
+              "sci readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.17879049536288213,
+                  "21": 0.17844943681639308,
+                  "13": 0.18865401185265615,
+                  "31": 0.18701636709330804,
+                  "23": 0.17547417267866167,
+                  "32": 0.17455719710750267
+                },
+                "amplitude_for_snr_1": 5.300708901865426,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 14.285296975860444,
+                  "readout": 61.05857563390243
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "ref readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.17780272956204193,
+                  "21": 0.1780636995953847,
+                  "13": 0.18713323412021035,
+                  "31": 0.18811827754956906,
+                  "23": 0.17524788217176793,
+                  "32": 0.17436389981465578
+                },
+                "amplitude_for_snr_1": 5.315804572665729,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 14.32664559974632,
+                  "readout": 61.274825229445575
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "tmi readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.17600661794401853,
+                  "21": 0.1762579485856555,
+                  "13": 0.18513068774490032,
+                  "31": 0.1851899380185526,
+                  "23": 0.17243367318826808,
+                  "32": 0.17226963537597356
+                },
+                "amplitude_for_snr_1": 5.399861410935936,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 14.445659155007814,
+                  "readout": 64.4077462758376
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "laser, 1 MHz": {
+                "unit": "MHz",
+                "snr_per_unit": {
+                  "12": 0.897984013156644,
+                  "21": 0.0,
+                  "13": 0.0,
+                  "31": 7.054741655039417,
+                  "23": 6.085553300147957,
+                  "32": 0.0
+                },
+                "amplitude_for_snr_1": 0.1417486350170838,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 0.2909826040513443,
+                  "readout": 1.135705499215216
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": -1
+                }
+              }
+            },
+            "level_relative_sigma": {
+              "test mass": 0.5386507064822001,
+              "readout": 0.08902530068028432
+            }
+          }
+        },
+        "1 m ranging errors": {
+          "AET": {
+            "fast": {
+              "test mass, 1 pm/s": {
+                "unit": "pm/s",
+                "snr_per_unit": {
+                  "12": 28.860124676439064,
+                  "21": 28.809466132429566,
+                  "13": 29.48819438054397,
+                  "31": 29.504329603049115,
+                  "23": 28.271680899308482,
+                  "32": 28.340514185558465
+                },
+                "amplitude_for_snr_1": 0.03389333068922384,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 0.07860685922730584,
+                  "readout": 0.5411572537846676
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": -1
+                }
+              },
+              "sci readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.4734978709623374,
+                  "21": 0.48477179975137324,
+                  "13": 0.4620470208007823,
+                  "31": 0.5160905173742069,
+                  "23": 0.4476737581724847,
+                  "32": 0.4874603214958189
+                },
+                "amplitude_for_snr_1": 1.9376445920530645,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 10.036380357732753,
+                  "readout": 14.58873749974702
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "ref readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.43082599034285823,
+                  "21": 0.49528993141044014,
+                  "13": 0.47333854618887455,
+                  "31": 0.47962967237198234,
+                  "23": 0.4870388248233575,
+                  "32": 0.425099397707148
+                },
+                "amplitude_for_snr_1": 2.0190194400929853,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 8.877837449055697,
+                  "readout": 14.500800981977195
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "tmi readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.34732811237117667,
+                  "21": 0.3449768591633974,
+                  "13": 0.35673809781216465,
+                  "31": 0.3593713829785052,
+                  "23": 0.3353159369097462,
+                  "32": 0.34055988197304754
+                },
+                "amplitude_for_snr_1": 2.782636702210126,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 10.209542943254101,
+                  "readout": 20.995288374644044
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "laser, 1 MHz": {
+                "unit": "MHz",
+                "snr_per_unit": {
+                  "12": 1514.0439561222604,
+                  "21": 1757.8624787804795,
+                  "13": 1679.9167063608154,
+                  "31": 1742.97227007302,
+                  "23": 1772.1541887703022,
+                  "32": 1508.7372321486105
+                },
+                "amplitude_for_snr_1": 0.0005642849850970925,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 0.0026087689798688606,
+                  "readout": 0.004096714722902393
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              }
+            },
+            "slow": {
+              "test mass, 1 pm/s": {
+                "unit": "pm/s",
+                "snr_per_unit": {
+                  "12": 22.08325128819785,
+                  "21": 22.11966453635988,
+                  "13": 22.494324468947568,
+                  "31": 22.50620753295924,
+                  "23": 21.77621020540024,
+                  "32": 21.75151713099689
+                },
+                "amplitude_for_snr_1": 0.0444321860329222,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 0.09568003142158772,
+                  "readout": 0.4529870653237125
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": -1
+                }
+              },
+              "sci readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.24953179351842705,
+                  "21": 0.2812323997597364,
+                  "13": 0.24356480210507148,
+                  "31": 0.2952314708137397,
+                  "23": 0.24927869084481444,
+                  "32": 0.26435789485757044
+                },
+                "amplitude_for_snr_1": 3.387172774107459,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 14.291466023187327,
+                  "readout": 31.170985242084274
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "ref readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.23380333458889474,
+                  "21": 0.27911519759915243,
+                  "13": 0.2576863319171486,
+                  "31": 0.2648913846873399,
+                  "23": 0.27476475883425905,
+                  "32": 0.2321708830511343
+                },
+                "amplitude_for_snr_1": 3.582750092440816,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 12.463453164983951,
+                  "readout": 33.52608482028029
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "tmi readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.1813006055864064,
+                  "21": 0.18016485626573975,
+                  "13": 0.18604192435088274,
+                  "31": 0.1862283280153465,
+                  "23": 0.1755890521555026,
+                  "32": 0.17694062935208246
+                },
+                "amplitude_for_snr_1": 5.369752339276724,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 14.534714935782432,
+                  "readout": 72.17985708613875
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "laser, 1 MHz": {
+                "unit": "MHz",
+                "snr_per_unit": {
+                  "12": 818.1059337181988,
+                  "21": 990.5873316113007,
+                  "13": 914.560111234653,
+                  "31": 1025.082192532898,
+                  "23": 1048.886961122926,
+                  "32": 824.0067152783964
+                },
+                "amplitude_for_snr_1": 0.0009533915827587481,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 0.0035997666691643094,
+                  "readout": 0.008810557475731166
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              }
+            },
+            "level_relative_sigma": {
+              "test mass": 0.5299416730709586,
+              "readout": 0.07234586122168113
+            }
+          },
+          "AE": {
+            "fast": {
+              "test mass, 1 pm/s": {
+                "unit": "pm/s",
+                "snr_per_unit": {
+                  "12": 28.31006348508156,
+                  "21": 28.329864143398428,
+                  "13": 29.383321413228494,
+                  "31": 29.38789954190517,
+                  "23": 27.881132692059044,
+                  "32": 27.865865251669
+                },
+                "amplitude_for_snr_1": 0.03402761053317428,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 0.07806274228765366,
+                  "readout": 0.514793773999053
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": -1
+                }
+              },
+              "sci readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.3480827848907805,
+                  "21": 0.34991100702460365,
+                  "13": 0.366854845469979,
+                  "31": 0.3629642797378739,
+                  "23": 0.34278265513688866,
+                  "32": 0.3412056818286701
+                },
+                "amplitude_for_snr_1": 2.725873768189968,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 10.029099506567,
+                  "readout": 18.171743962534048
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "ref readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.3475850813815074,
+                  "21": 0.3468216399279171,
+                  "13": 0.3624640847184868,
+                  "31": 0.3653301766017886,
+                  "23": 0.341724727674396,
+                  "32": 0.34005443165695604
+                },
+                "amplitude_for_snr_1": 2.737249929096342,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 10.087335643097141,
+                  "readout": 18.230901037712453
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "tmi readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.33261716065418206,
+                  "21": 0.3343012825145734,
+                  "13": 0.34932471256906444,
+                  "31": 0.34967480812260204,
+                  "23": 0.3262791320026636,
+                  "32": 0.32583424947509426
+                },
+                "amplitude_for_snr_1": 2.859799953473865,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 10.172645114849956,
+                  "readout": 19.629018981092567
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "laser, 1 MHz": {
+                "unit": "MHz",
+                "snr_per_unit": {
+                  "12": 1235.74021133796,
+                  "21": 1230.9114047484272,
+                  "13": 1286.4311271854924,
+                  "31": 1295.1621238295613,
+                  "23": 1212.1839553499622,
+                  "32": 1206.8950699449756
+                },
+                "amplitude_for_snr_1": 0.0007721041108299091,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 0.002836051426729923,
+                  "readout": 0.005154444117388279
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              }
+            },
+            "slow": {
+              "test mass, 1 pm/s": {
+                "unit": "pm/s",
+                "snr_per_unit": {
+                  "12": 21.77705656479754,
+                  "21": 21.78453011187623,
+                  "13": 22.444778799996225,
+                  "31": 22.446363093288884,
+                  "23": 21.505274845095105,
+                  "32": 21.499356371841152
+                },
+                "amplitude_for_snr_1": 0.04455064706223988,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 0.09499928762923483,
+                  "readout": 0.42145573277734055
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": -1
+                }
+              },
+              "sci readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.1787833685656336,
+                  "21": 0.1784422420578478,
+                  "13": 0.1886455542844537,
+                  "31": 0.18700804941889665,
+                  "23": 0.1754675377594094,
+                  "32": 0.1745505202256545
+                },
+                "amplitude_for_snr_1": 5.300946549167684,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 14.285784078138988,
+                  "readout": 61.061035258780926
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "ref readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.1777955593757004,
+                  "21": 0.1780566050730457,
+                  "13": 0.18712491198072076,
+                  "31": 0.188109848943087,
+                  "23": 0.17524118495034816,
+                  "32": 0.17435730623942106
+                },
+                "amplitude_for_snr_1": 5.316042757030505,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 14.327133939417966,
+                  "readout": 61.27728361104722
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "tmi readout, 1 pm": {
+                "unit": "pm",
+                "snr_per_unit": {
+                  "12": 0.17599972364369593,
+                  "21": 0.17625099836402428,
+                  "13": 0.18512255394452207,
+                  "31": 0.18518178907305746,
+                  "23": 0.17242723753525432,
+                  "32": 0.17226324054874337
+                },
+                "amplitude_for_snr_1": 5.400099032445801,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 14.446145868319821,
+                  "readout": 64.41011504721718
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              },
+              "laser, 1 MHz": {
+                "unit": "MHz",
+                "snr_per_unit": {
+                  "12": 633.1530974201164,
+                  "21": 631.9457208764112,
+                  "13": 664.1320149559847,
+                  "31": 668.5758006133544,
+                  "23": 622.8088594911643,
+                  "32": 618.8147620860857
+                },
+                "amplitude_for_snr_1": 0.0014957167146680982,
+                "amplitude_for_one_sigma_level_bias": {
+                  "test mass": 0.0040190960873560415,
+                  "readout": 0.0174526059010695
+                },
+                "level_bias_sign": {
+                  "test mass": 1,
+                  "readout": 1
+                }
+              }
+            },
+            "level_relative_sigma": {
+              "test mass": 0.538669943454452,
+              "readout": 0.08904268168003633
+            }
+          }
+        }
+      }
+    }
+  ],
+  "elapsed_s": 190.91671775499708,
+  "peak_rss_kib": 165760
+}

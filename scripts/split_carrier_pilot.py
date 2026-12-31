@@ -58,9 +58,9 @@ PHASE_DELAY = np.linspace(-7.5,7.5,39)
 THIRD = lambda i,j: 6-i-j
 
 
-def quadrature(count):
-    df = (BAND[1]-BAND[0])/count
-    f = BAND[0]+(np.arange(count)+.5)*df
+def quadrature(count,band=BAND):
+    df = (band[1]-band[0])/count
+    f = band[0]+(np.arange(count)+.5)*df
     psd = dict(laser=np.full(count,(LASER_ASD_HZ/CARRIER_HZ)**2),
                tm=(ACCELERATION/(2*np.pi*f*C_M_S))**2,clock=CLOCK_FLICKER/f)
     psd |= {k:(2*np.pi*f*v/C_M_S)**2 for k,v in DISPLACEMENT.items()}
