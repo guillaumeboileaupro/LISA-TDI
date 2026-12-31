@@ -14,6 +14,7 @@ on:
       - "scripts/day_band_pilot.py"
       - "scripts/ranging_error_pilot.py"
       - "scripts/laser_locking_pilot.py"
+      - "scripts/onboard_filter_pilot.py"
       - "native/rust/src/block_band.rs"
       - "native/rust/src/split_carrier.rs"
       - "src/lisa_tdi/compiled_response.py"
@@ -86,6 +87,8 @@ jobs:
         run: python scripts/ranging_error_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Compare free and locked lasers under ranging errors
         run: python scripts/laser_locking_pilot.py "$RUNNER_TEMP/esa-orbits"
+      - name: Measure laser noise left by onboard filters
+        run: python scripts/onboard_filter_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Check directional signal and mixed complex CSD
         run: python scripts/moving_arm_signal_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Check broadband and full isotropic response

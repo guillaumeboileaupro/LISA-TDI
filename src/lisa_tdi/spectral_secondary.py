@@ -118,11 +118,49 @@ def _adjacent(mosa):
     return mosa[0]+next(s for s in "123" if s not in mosa)
 
 
+@dataclass(frozen=True)
+class OnboardFilter:
+    """FIR filter applied to every carrier and sideband beatnote on board.
+
+    y(t) = sum over k of coefficients[k] x(t - k interval_s + advance_s).
+    advance_s is the group delay already removed from the time stamps: half
+    the length, (n-1)/2 interval_s, centres a symmetric filter, and 0 leaves
+    its delay in the data. The same filter acts on all beatnotes. Only its
+    in-band response is modelled: decimation and aliasing are not.
+    """
+    coefficients: tuple[float, ...]
+    interval_s: float
+    advance_s: float = 0.
+
+    def __post_init__(self):
+        h=np.asarray(self.coefficients)
+        if h.ndim!=1 or not 1<=h.size<=65536 or h.dtype.kind not in "fiu" or not np.isfinite(h).all():
+            raise ValueError("expected 1 to 65536 finite real filter coefficients")
+        if not (np.isfinite(self.interval_s) and self.interval_s>0. and np.isfinite(self.advance_s)):
+            raise ValueError("positive filter interval and finite advance required")
+        object.__setattr__(self,"coefficients",tuple(float(v) for v in h))
+        object.__setattr__(self,"interval_s",float(self.interval_s))
+        object.__setattr__(self,"advance_s",float(self.advance_s))
+
+    @property
+    def lags_s(self):
+        return tuple(k*self.interval_s-self.advance_s for k in range(len(self.coefficients)))
+
+    def gain(self,frequencies_hz):
+        """Complex response to exp(2 pi i f t)."""
+        x=np.multiply.outer(np.asarray(frequencies_hz,dtype=float),self.lags_s)
+        return np.exp(-2j*np.pi*x)@np.array(self.coefficients)
+
+
 def _processing(self):
     if self.ranging is not None and not isinstance(self.ranging,RangingError):
         raise ValueError("expected an explicit RangingError")
     if self.locking is not None and not isinstance(self.locking,LaserLocking):
         raise ValueError("expected an explicit LaserLocking")
+    if self.filtering is not None and not isinstance(self.filtering,OnboardFilter):
+        raise ValueError("expected an explicit OnboardFilter")
+    if self.filtering is not None and getattr(self,"drift",None) is not None:
+        raise ValueError("onboard filtering of drifting beatnotes is not modelled")
 
 
 @dataclass(frozen=True)
@@ -135,12 +173,14 @@ class SplitCarrierCalibration:
     Both follow MOSA order 12,21,13,31,23,32 and are held fixed over the
     observation; drifting Doppler beatnotes need an explicit error bound.
     ranging optionally gives the processing imperfect delays, and locking
-    ties lasers together; they run freely otherwise.
+    ties lasers together; they run freely otherwise. filtering applies one
+    onboard filter to all beatnotes.
     """
     clock_gains: tuple[float, ...]
     optical_ratios: tuple[float, ...]
     ranging: RangingError | None = None
     locking: LaserLocking | None = None
+    filtering: OnboardFilter | None = None
 
     def __post_init__(self):
         _processing(self)
@@ -185,8 +225,8 @@ class SidebandCalibration:
     beatnote offsets include the received modulation frequency difference.
     modulation_ratios: six modulation over nominal optical frequencies.
     MOSA order and all other conventions follow SplitCarrierCalibration.
-    drift optionally makes the 30 gains linear in time. ranging and locking
-    follow SplitCarrierCalibration.
+    drift optionally makes the 30 gains linear in time. ranging, locking
+    and filtering follow SplitCarrierCalibration; filtering excludes drift.
     """
     clock_gains: tuple[float, ...]
     optical_ratios: tuple[float, ...]
@@ -194,6 +234,7 @@ class SidebandCalibration:
     drift: BeatnoteDrift | None = None
     ranging: RangingError | None = None
     locking: LaserLocking | None = None
+    filtering: OnboardFilter | None = None
 
     def __post_init__(self):
         _processing(self)
@@ -504,7 +545,7 @@ def split_carrier_model(observation,delays,frequencies_hz,integrated_measure,*,c
     and differential sideband measurements remove clock noise along every
     TDI path. Sideband readout and modulation noise enter through that
     correction. Its gains may drift linearly. Either calibration accepts a
-    RangingError and a LaserLocking. Filtering is not modelled.
+    RangingError, a LaserLocking and an OnboardFilter.
     """
     return _spectral_secondary(observation,delays,frequencies_hz,integrated_measure,
         grid_zero_s=grid_zero_s,generation=generation,model_id=model_id,
@@ -631,6 +672,10 @@ def _spectral_secondary(observation,delays,frequencies_hz,integrated_weights,*,
             digest.update(struct.pack("<13d",*r.biases_s,*r.rates,r.reference_s))
         if calibration.locking is not None:
             digest.update(b"perfect-laser-locking-v1"+"/".join(calibration.locking.beams).encode("ascii"))
+        if calibration.filtering is not None:
+            h=calibration.filtering
+            digest.update(b"onboard-fir-filter-v1")
+            digest.update(struct.pack(f"<Q{len(h.coefficients)+2}d",len(h.coefficients),*h.coefficients,h.interval_s,h.advance_s))
     args=(delays.times_s.tolist(),delays.light_times_s.tolist(),delays.light_time_rates.tolist(),
         start,cadence,generation,observation.channels==("A","E","T"),s.segment_samples,
         s.overlap_samples,s.segment_count,s.window,s.detrend_mean,list(g.bins),f.tolist())
@@ -640,6 +685,9 @@ def _spectral_secondary(observation,delays,frequencies_hz,integrated_weights,*,
     locking=getattr(calibration,"locking",None)
     if locking is not None:
         locking=[_LOCKS[b] for b in locking.beams]
+    filtering=getattr(calibration,"filtering",None)
+    if filtering is not None:
+        filtering=(list(filtering.coefficients),list(filtering.lags_s))
     identity=(observation,model_id,spectral_measure_id,channels,len(f),
               frequency_hash,weight_hash,digest.hexdigest())
     if band is not None:
@@ -648,7 +696,7 @@ def _spectral_secondary(observation,delays,frequencies_hz,integrated_weights,*,
         raw=covariance_band(*args,w.shape[2] if factor else 0,packed if factor else w.tobytes(),
             list(getattr(calibration,"clock_gains",())),list(getattr(calibration,"optical_ratios",())),
             list(modulation),*band,budget-size,terms,
-            None if drift is None else (list(drift.clock_gain_rates),drift.reference_s,drift.tracked),ranging,locking)
+            None if drift is None else (list(drift.clock_gain_rates),drift.reference_s,drift.tracked),ranging,locking,filtering)
         return SpectralSecondaryBand(*identity,band[0],raw)
     if calibration is not None:
         import lisa_tdi_native
@@ -659,7 +707,7 @@ def _spectral_secondary(observation,delays,frequencies_hz,integrated_weights,*,
             packed if factor else w.tobytes(),list(calibration.clock_gains),
             list(calibration.optical_ratios),list(modulation),
             [] if block is None else list(block),budget-size,terms,
-            None if drift is None else (list(drift.clock_gain_rates),drift.reference_s,drift.tracked),ranging,locking)
+            None if drift is None else (list(drift.clock_gain_rates),drift.reference_s,drift.tracked),ranging,locking,filtering)
         if block is None:
             return SpectralSecondaryModel(*identity,raw)
         return SpectralSecondaryBlock(*identity,*block,raw)

@@ -669,8 +669,8 @@ The residual scales with the squared bias, so 10 m rms leaves about 2%. It is
 nearly the same in A, E and T.
 
 Limits: levels are illustrative and errors are deterministic. Random ranging
-noise multiplies the laser noise and is not modelled; neither is onboard
-filtering. Locked lasers are treated in the next section.
+noise multiplies the laser noise and is not modelled. Locked lasers and onboard
+filters are treated in the next sections.
 [Measurements](results/ranging-error-crema.json).
 
 #### Laser locking (TDI-04.1f.2b)
@@ -717,3 +717,43 @@ Limits: loops are perfect, and beatnotes keep the synthetic values of the free
 case instead of a frequency plan. Noise levels are illustrative. The comparison
 with LISA Instrument covers the topology definitions, not simulated data.
 [Measurements](results/laser-locking-crema.json).
+
+#### Onboard filtering (TDI-04.1f.2b)
+
+`OnboardFilter` applies one FIR filter to every beatnote before TDI delays it.
+Local light crosses the filter at frequency f, received light at f times its
+Doppler factor. The two gains differ when arms move, so laser noise no longer
+cancels exactly. The kernel multiplies each term by its own gain instead of
+adding one term per coefficient. `advance_s` is the part of the group delay
+removed from the time stamps.
+
+| Local qualification | Result |
+|---|---:|
+| Full complex CSD against nested equations, alone and with ranging errors and locking | 7.5e-15 |
+| Laser covariance on CReMA, against a sum over coefficients with their own light times | 3.2e-5 |
+| Kaiser coefficients against LISA Instrument 2.3.0 | identical |
+| Covariances without filter, against the previous kernel | bit-identical |
+
+`scripts/onboard_filter_pilot.py` gives the laser noise left, relative to the
+other filtered noise: largest value over A, E, T, seven bins from 5 to 60 mHz
+and four CReMA epochs.
+
+| Filter | Free lasers | N1-12 |
+|---|---:|---:|
+| None | 6.4e-8 | 1.3e-7 |
+| Kaiser 240 dB, 1.1 to 2.9 Hz, delay removed | 6.4e-8 | 1.3e-7 |
+| Same, 4.5 s group delay left in the time stamps | 4.6% | 16% |
+| 1 s average, delay removed | 2.3e-6 | 5.8e-6 |
+| 10 s average, delay removed | 4.1% | 11% |
+
+**A filter that is flat in band adds no measurable laser noise once its group
+delay is removed.** A delay left in the time stamps acts as a ranging error equal
+to the arm speed times the delay. Laser noise reaches 1% for 2.1 to 4.0 s with
+free lasers, and for 1.1 to 2.9 s with N1-12, depending on the epoch. The largest
+arm speed at these epochs is 4.4 m/s.
+
+Limits: only in-band effects are computed. Decimation is not modelled, nor is
+laser noise aliased from above the telemetry Nyquist frequency, which sets the
+stop-band attenuation needed. All beatnotes share one filter, delays are taken
+as linear over its length, and drifting beatnotes are refused.
+[Measurements](results/onboard-filter-crema.json).

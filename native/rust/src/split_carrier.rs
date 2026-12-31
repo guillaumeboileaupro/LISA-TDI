@@ -9,8 +9,9 @@
 //! clock noise uncorrected; `clock_corrected_response` removes it with the
 //! SCI and REF sidebands. The processing knows the true delays unless
 //! `with_ranging_error` gives it biased ones. Lasers run freely unless
-//! `with_locking` ties them to other beams.
-use crate::{Error,retarded::{Drift,LINKS,LinkResponse,LockStep,Locking,REVERSE,Ranging,Telescope}};
+//! `with_locking` ties them to other beams. `with_filter` filters every
+//! measurement on board.
+use crate::{Error,retarded::{Drift,Filter,LINKS,LinkResponse,LockStep,Locking,REVERSE,Ranging,Telescope}};
 use lisa_noise_kernels::{carrier::{self,Term,ADJACENT,CARRIERS,MOSAS,PRIMITIVES},sideband};
 
 pub use lisa_noise_kernels::carrier::{DRIVER_LABELS,PRIMITIVES as DRIVERS};
@@ -88,7 +89,7 @@ fn eta_rows(here:usize,there:usize)->Vec<(usize,f64,bool)>{
 pub fn eta_response(gains:&[f64;CARRIERS],optical:&[f64;6])->Result<LinkResponse,Error>{
     let terms=carrier::carrier_terms(gains,optical).map_err(noise_error)?;
     let (local,delayed)=combine(&terms,PRIMITIVES,eta_rows)?;
-    let response=LinkResponse{drivers:PRIMITIVES,local,delayed,telescope:None,drift:None,ranging:None,locking:None};
+    let response=LinkResponse{drivers:PRIMITIVES,local,delayed,telescope:None,drift:None,ranging:None,locking:None,filter:None};
     response.validate()?;
     Ok(response)
 }
@@ -134,7 +135,7 @@ pub fn clock_corrected_response(gains:&[f64;sideband::MEASUREMENTS],optical:&[f6
     let (r_local,r_delayed)=combine(&terms,sideband::PRIMITIVES,|h,t|difference_rows(h,t,modulation))?;
     let coupling=couplings(&local,&delayed);
     let response=LinkResponse{drivers:sideband::PRIMITIVES,local,delayed,
-        telescope:Some(Box::new(Telescope{coupling,local:r_local,delayed:r_delayed})),drift:None,ranging:None,locking:None};
+        telescope:Some(Box::new(Telescope{coupling,local:r_local,delayed:r_delayed})),drift:None,ranging:None,locking:None,filter:None};
     response.validate()?;
     Ok(response)
 }
@@ -222,6 +223,15 @@ pub fn with_locking(mut response:LinkResponse,gains:&[f64],optical:&[f64;6],
         *step=Some(out);
     }
     response.locking=Some(Box::new(Locking{steps,reference_s:drift.map_or(0.,|d|d.1)}));
+    response.validate()?;
+    Ok(response)
+}
+
+/// Apply one linear filter to all measurements before they reach xi. The
+/// response needs its received light separated by `with_ranging_error`, with
+/// zero errors for exact ranging. Drifting beatnotes are refused.
+pub fn with_filter(mut response:LinkResponse,taps:&[f64],lags_s:&[f64])->Result<LinkResponse,Error>{
+    response.filter=Some(Box::new(Filter{taps:taps.to_vec(),lags_s:lags_s.to_vec()}));
     response.validate()?;
     Ok(response)
 }
@@ -401,5 +411,36 @@ mod tests{
         assert!(with_locking(base.clone(),&gains,&optical,&[D,D,A,D,A,A],None).is_err());
         assert!(with_locking(base.clone(),&gains[1..],&optical,&[C;6],None).is_err());
         assert!(with_locking(base,&gains,&optical,&[C;6],Some((&[0.;CARRIERS],0.))).is_err());
+    }
+
+    #[test]
+    fn filter_sees_doppler_shifted_light(){
+        let t=[-1000.,2000.];
+        let rate=[[1e-6,2e-6,-3e-6,-1e-6,2e-6,-2e-6];2];
+        let tau=t.map(|t|std::array::from_fn(|j|[8.1,8.2,8.3,8.4,8.5,8.6][j]+t*rate[0][j]));
+        let delays=DelayTable::new(&t,&tau,&rate).unwrap();
+        let geometry=Geometry{segment_samples:8,overlap_samples:4,segment_count:2,
+            window:Window::PeriodicHann,detrend_mean:true,bins:&[1,3]};
+        let f=[0.009,0.041,0.073];let all=SegmentRange{first:0,count:2};
+        let (gains,optical)=([0.1;CARRIERS],[1.;6]);
+        let base=eta_response(&gains,&optical).unwrap();
+        let exact=with_ranging_error(base.clone(),&gains,&optical,None,&[0.;6],&[0.;6],0.).unwrap();
+        let laser:Vec<f64>=(0..3*PRIMITIVES).map(|k|if k%PRIMITIVES<6{1.}else{0.}).collect();
+        let run=|r:&LinkResponse|covariance_modes(&delays,r,80.,4.,2,true,&geometry,&f,
+            Measure::Independent(&laser),all,all,8_000_000,80_000_000).unwrap();
+        let largest=|c:&[f64]|(0..24).map(|i|c[i*25]).fold(0.,f64::max);
+        let filtered=|taps:&[f64],lags:&[f64]|run(&with_filter(exact.clone(),taps,lags).unwrap());
+        // Unit tap: no filter.
+        let plain=run(&exact);
+        let unit=filtered(&[1.],&[0.]);
+        // The residual is tiny, so rounding is relative to the unit lasers.
+        for (a,b) in plain.iter().zip(&unit){assert!((a-b).abs()<1e-14*largest(&plain).sqrt());}
+        // A pure lag leaves laser noise as arm rate times lag would.
+        let (one,ten)=(largest(&filtered(&[1.],&[1.])),largest(&filtered(&[1.],&[10.])));
+        assert!(one>1e3*largest(&plain) && (ten/one-100.).abs()<1.,"{one:e} {ten:e} {:e}",largest(&plain));
+        assert!(with_filter(base,&[1.],&[0.]).is_err());
+        assert!(with_filter(exact.clone(),&[1.,2.],&[0.]).is_err());
+        assert!(with_filter(exact.clone(),&[],&[]).is_err());
+        assert!(with_filter(exact,&[f64::NAN],&[0.]).is_err());
     }
 }

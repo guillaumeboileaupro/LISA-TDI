@@ -1,0 +1,180 @@
+{
+  "model": "57-primitive clock-corrected TDI-2 AET, ESA CReMA 2.0, onboard FIR filters",
+  "limitations": "in-band only: no decimation or aliasing; illustrative levels, exact ranging, constant beatnotes",
+  "laser_asd_hz": 30.0,
+  "bins_mhz": [
+    5.0,
+    10.0,
+    20.0,
+    30.0,
+    40.0,
+    50.0,
+    60.0
+  ],
+  "filters": {
+    "kaiser_240dB_centred": {
+      "taps": 145,
+      "interval_s": 0.0625,
+      "advance_s": 4.5,
+      "group_delay_s": 4.5,
+      "gain_loss_at_60_mhz": -1.525446435834965e-12
+    },
+    "kaiser_240dB_delay_left": {
+      "taps": 145,
+      "interval_s": 0.0625,
+      "advance_s": 0.0,
+      "group_delay_s": 4.5,
+      "gain_loss_at_60_mhz": -1.525446435834965e-12
+    },
+    "mean_1s_centred": {
+      "taps": 16,
+      "interval_s": 0.0625,
+      "advance_s": 0.46875,
+      "group_delay_s": 0.46875,
+      "gain_loss_at_60_mhz": 0.005888255834871847
+    },
+    "mean_10s_centred": {
+      "taps": 160,
+      "interval_s": 0.0625,
+      "advance_s": 4.96875,
+      "group_delay_s": 4.96875,
+      "gain_loss_at_60_mhz": 0.4954371761645149
+    }
+  },
+  "epochs": [
+    {
+      "day": 0,
+      "max_abs_arm_speed_m_s": 3.73686097507629,
+      "laser_variance_ratio_without_filter": 3.5525851252851735e-08,
+      "laser_variance_ratio": {
+        "kaiser_240dB_centred": {
+          "free": 3.552578955424287e-08,
+          "N1-12": 7.001792662269746e-08
+        },
+        "kaiser_240dB_delay_left": {
+          "free": 0.04586225912542408,
+          "N1-12": 0.15612435898449617
+        },
+        "mean_1s_centred": {
+          "free": 2.2706436198249278e-06,
+          "N1-12": 5.711365774334982e-06
+        },
+        "mean_10s_centred": {
+          "free": 0.040639170659810556,
+          "N1-12": 0.10269185694328566
+        }
+      },
+      "laser_variance_ratio_1s_delay": {
+        "free": 0.002262305404369187,
+        "N1-12": 0.007709887025979113
+      },
+      "delay_quadratic_scaling_error": 0.001279174013749218,
+      "delay_for_one_percent_s": {
+        "free": 2.1024437415213,
+        "N1-12": 1.1388748248088019
+      },
+      "tap_by_tap_covariance_error": 4.108774662556888e-06
+    },
+    {
+      "day": 91,
+      "max_abs_arm_speed_m_s": 2.50021951698728,
+      "laser_variance_ratio_without_filter": 6.322000117864257e-08,
+      "laser_variance_ratio": {
+        "kaiser_240dB_centred": {
+          "free": 6.321996355369896e-08,
+          "N1-12": 1.2606834647279913e-07
+        },
+        "kaiser_240dB_delay_left": {
+          "free": 0.017401465699749152,
+          "N1-12": 0.03462597261114802
+        },
+        "mean_1s_centred": {
+          "free": 8.882619563216023e-07,
+          "N1-12": 1.2784867355265415e-06
+        },
+        "mean_10s_centred": {
+          "free": 0.015922248137959644,
+          "N1-12": 0.023203640683950675
+        }
+      },
+      "laser_variance_ratio_1s_delay": {
+        "free": 0.000861677603306319,
+        "N1-12": 0.0017099146256013545
+      },
+      "delay_quadratic_scaling_error": 0.0031477057764408567,
+      "delay_for_one_percent_s": {
+        "free": 3.4066506368767393,
+        "N1-12": 2.418314536836404
+      },
+      "tap_by_tap_covariance_error": 6.914687380851826e-06
+    },
+    {
+      "day": 182,
+      "max_abs_arm_speed_m_s": 2.4878596641362387,
+      "laser_variance_ratio_without_filter": 5.029011395388523e-08,
+      "laser_variance_ratio": {
+        "kaiser_240dB_centred": {
+          "free": 5.029010387934786e-08,
+          "N1-12": 9.986036269876717e-08
+        },
+        "kaiser_240dB_delay_left": {
+          "free": 0.012445242833412282,
+          "N1-12": 0.02372166741264419
+        },
+        "mean_1s_centred": {
+          "free": 6.611306233076273e-07,
+          "N1-12": 1.2502368250261993e-06
+        },
+        "mean_10s_centred": {
+          "free": 0.011398727433446179,
+          "N1-12": 0.02169986663165074
+        }
+      },
+      "laser_variance_ratio_1s_delay": {
+        "free": 0.0006120612558595981,
+        "N1-12": 0.0011626506420834308
+      },
+      "delay_quadratic_scaling_error": 0.0047706998657721655,
+      "delay_for_one_percent_s": {
+        "free": 4.042058134959905,
+        "N1-12": 2.932752286834327
+      },
+      "tap_by_tap_covariance_error": 3.152572369942475e-05
+    },
+    {
+      "day": 273,
+      "max_abs_arm_speed_m_s": 4.35804376403079,
+      "laser_variance_ratio_without_filter": 9.976039977367533e-09,
+      "laser_variance_ratio": {
+        "kaiser_240dB_centred": {
+          "free": 9.976052043471335e-09,
+          "N1-12": 1.98224974468207e-08
+        },
+        "kaiser_240dB_delay_left": {
+          "free": 0.0387121425749076,
+          "N1-12": 0.07984590121381652
+        },
+        "mean_1s_centred": {
+          "free": 1.9117563279915136e-06,
+          "N1-12": 3.916511393938709e-06
+        },
+        "mean_10s_centred": {
+          "free": 0.03503711436954669,
+          "N1-12": 0.07211218354014123
+        }
+      },
+      "laser_variance_ratio_1s_delay": {
+        "free": 0.0019099176864648265,
+        "N1-12": 0.003936392475123644
+      },
+      "delay_quadratic_scaling_error": 0.0010868629757501136,
+      "delay_for_one_percent_s": {
+        "free": 2.288193116402816,
+        "N1-12": 1.5938623192795958
+      },
+      "tap_by_tap_covariance_error": 1.0593043021196264e-05
+    }
+  ],
+  "elapsed_s": 48.882362324002315,
+  "peak_rss_kib": 64652
+}
