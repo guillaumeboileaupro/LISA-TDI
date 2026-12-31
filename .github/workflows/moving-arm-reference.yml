@@ -11,6 +11,7 @@ on:
       - "scripts/near_null_pilot.py"
       - "scripts/block_band_pilot.py"
       - "scripts/full_model_band_pilot.py"
+      - "scripts/day_band_pilot.py"
       - "native/rust/src/block_band.rs"
       - "native/rust/src/split_carrier.rs"
       - "src/lisa_tdi/compiled_response.py"
@@ -77,6 +78,8 @@ jobs:
         run: python scripts/block_band_pilot.py "$RUNNER_TEMP/esa-orbits" --workers 4 --record-days 0.25
       - name: Qualify block-banded likelihood of the full carrier model
         run: python scripts/full_model_band_pilot.py "$RUNNER_TEMP/esa-orbits" --workers 4 --record-days 0.1
+      - name: Measure the bandwidth needed for one day
+        run: python scripts/day_band_pilot.py "$RUNNER_TEMP/esa-orbits" --workers 4
       - name: Check directional signal and mixed complex CSD
         run: python scripts/moving_arm_signal_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Check broadband and full isotropic response
