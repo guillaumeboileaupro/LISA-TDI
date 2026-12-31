@@ -58,9 +58,71 @@ class RangingError:
         object.__setattr__(self,"reference_s",float(self.reference_s))
 
 
-def _ranging(value):
-    if value is not None and not isinstance(value,RangingError):
+# Laser topologies N1..N6 with laser 12 on the cavity, in MOSA order. Same
+# names and content as LISA Instrument 2.3.0.
+_TOPOLOGIES={
+    "N1":("cavity","distant","adjacent","distant","adjacent","adjacent"),
+    "N2":("cavity","distant","adjacent","distant","adjacent","distant"),
+    "N3":("cavity","distant","adjacent","adjacent","adjacent","distant"),
+    "N4":("cavity","distant","adjacent","distant","distant","adjacent"),
+    "N5":("cavity","adjacent","adjacent","distant","distant","adjacent"),
+    "N6":("cavity","distant","distant","adjacent","adjacent","distant"),
+}
+_LOCKS={"cavity":0,"distant":1,"adjacent":2}
+
+
+@dataclass(frozen=True)
+class LaserLocking:
+    """Beam followed by each laser, in MOSA order 12,21,13,31,23,32.
+
+    "cavity": free, keeps its own noise. "distant" or "adjacent": the loop
+    cancels every fluctuation of the SCI or REF carrier beatnote, so the laser
+    copies the source beam, plus readout, backlink and clock noise seen there.
+    The clock enters through the beatnote gain of that SCI or REF row.
+    The laser rows of locked MOSAs in the spectral measure then mean loop
+    residuals, not free-running noise: zero them for perfect loops.
+    """
+    beams: tuple[str, ...]
+
+    def __post_init__(self):
+        beams=tuple(self.beams)
+        if len(beams)!=6 or not set(beams)<=set(_LOCKS):
+            raise ValueError("six lasers, each on cavity, distant or adjacent beam, required")
+        for mosa in _MOSAS:
+            for _ in range(6):
+                beam=beams[_MOSAS.index(mosa)]
+                if beam=="cavity":
+                    break
+                mosa=mosa[::-1] if beam=="distant" else _adjacent(mosa)
+            else:
+                raise ValueError("every laser must lead back to one on a cavity")
+        object.__setattr__(self,"beams",beams)
+
+    @classmethod
+    def standard(cls,name):
+        """Published topology and primary laser, for example "N1-12"."""
+        topology,_,primary=name.partition("-")
+        if topology not in _TOPOLOGIES or primary not in _MOSAS:
+            raise ValueError("expected N1..N6 and a primary MOSA, such as N1-12")
+        role={primary[0]:"1",primary[1]:"2",_adjacent(primary)[1]:"3"}
+        beams=_TOPOLOGIES[topology]
+        return cls(tuple(beams[_MOSAS.index(role[m[0]]+role[m[1]])] for m in _MOSAS))
+
+    @property
+    def locked(self):
+        """MOSAs whose laser follows another beam."""
+        return tuple(m for m,b in zip(_MOSAS,self.beams) if b!="cavity")
+
+
+def _adjacent(mosa):
+    return mosa[0]+next(s for s in "123" if s not in mosa)
+
+
+def _processing(self):
+    if self.ranging is not None and not isinstance(self.ranging,RangingError):
         raise ValueError("expected an explicit RangingError")
+    if self.locking is not None and not isinstance(self.locking,LaserLocking):
+        raise ValueError("expected an explicit LaserLocking")
 
 
 @dataclass(frozen=True)
@@ -72,14 +134,16 @@ class SplitCarrierCalibration:
     optical_ratios: six local mean carriers over the same nominal frequency.
     Both follow MOSA order 12,21,13,31,23,32 and are held fixed over the
     observation; drifting Doppler beatnotes need an explicit error bound.
-    ranging optionally gives the processing imperfect delays.
+    ranging optionally gives the processing imperfect delays, and locking
+    ties lasers together; they run freely otherwise.
     """
     clock_gains: tuple[float, ...]
     optical_ratios: tuple[float, ...]
     ranging: RangingError | None = None
+    locking: LaserLocking | None = None
 
     def __post_init__(self):
-        _ranging(self.ranging)
+        _processing(self)
         _calibration(self,clock_gains=18,optical_ratios=6)
         if min(self.optical_ratios)<=0:
             raise ValueError("positive optical ratios required")
@@ -121,17 +185,18 @@ class SidebandCalibration:
     beatnote offsets include the received modulation frequency difference.
     modulation_ratios: six modulation over nominal optical frequencies.
     MOSA order and all other conventions follow SplitCarrierCalibration.
-    drift optionally makes the 30 gains linear in time, and ranging gives
-    the processing imperfect delays.
+    drift optionally makes the 30 gains linear in time. ranging and locking
+    follow SplitCarrierCalibration.
     """
     clock_gains: tuple[float, ...]
     optical_ratios: tuple[float, ...]
     modulation_ratios: tuple[float, ...]
     drift: BeatnoteDrift | None = None
     ranging: RangingError | None = None
+    locking: LaserLocking | None = None
 
     def __post_init__(self):
-        _ranging(self.ranging)
+        _processing(self)
         if self.drift is not None and not isinstance(self.drift,BeatnoteDrift):
             raise ValueError("expected an explicit BeatnoteDrift")
         _calibration(self,clock_gains=30,optical_ratios=6,modulation_ratios=6)
@@ -439,7 +504,7 @@ def split_carrier_model(observation,delays,frequencies_hz,integrated_measure,*,c
     and differential sideband measurements remove clock noise along every
     TDI path. Sideband readout and modulation noise enter through that
     correction. Its gains may drift linearly. Either calibration accepts a
-    RangingError. Filtering and locking are not modelled.
+    RangingError and a LaserLocking. Filtering is not modelled.
     """
     return _spectral_secondary(observation,delays,frequencies_hz,integrated_measure,
         grid_zero_s=grid_zero_s,generation=generation,model_id=model_id,
@@ -564,12 +629,17 @@ def _spectral_secondary(observation,delays,frequencies_hz,integrated_weights,*,
             r=calibration.ranging
             digest.update(b"linear-ranging-error-v1")
             digest.update(struct.pack("<13d",*r.biases_s,*r.rates,r.reference_s))
+        if calibration.locking is not None:
+            digest.update(b"perfect-laser-locking-v1"+"/".join(calibration.locking.beams).encode("ascii"))
     args=(delays.times_s.tolist(),delays.light_times_s.tolist(),delays.light_time_rates.tolist(),
         start,cadence,generation,observation.channels==("A","E","T"),s.segment_samples,
         s.overlap_samples,s.segment_count,s.window,s.detrend_mean,list(g.bins),f.tolist())
     ranging=getattr(calibration,"ranging",None)
     if ranging is not None:
         ranging=(list(ranging.biases_s),list(ranging.rates),ranging.reference_s)
+    locking=getattr(calibration,"locking",None)
+    if locking is not None:
+        locking=[_LOCKS[b] for b in locking.beams]
     identity=(observation,model_id,spectral_measure_id,channels,len(f),
               frequency_hash,weight_hash,digest.hexdigest())
     if band is not None:
@@ -578,7 +648,7 @@ def _spectral_secondary(observation,delays,frequencies_hz,integrated_weights,*,
         raw=covariance_band(*args,w.shape[2] if factor else 0,packed if factor else w.tobytes(),
             list(getattr(calibration,"clock_gains",())),list(getattr(calibration,"optical_ratios",())),
             list(modulation),*band,budget-size,terms,
-            None if drift is None else (list(drift.clock_gain_rates),drift.reference_s,drift.tracked),ranging)
+            None if drift is None else (list(drift.clock_gain_rates),drift.reference_s,drift.tracked),ranging,locking)
         return SpectralSecondaryBand(*identity,band[0],raw)
     if calibration is not None:
         import lisa_tdi_native
@@ -589,7 +659,7 @@ def _spectral_secondary(observation,delays,frequencies_hz,integrated_weights,*,
             packed if factor else w.tobytes(),list(calibration.clock_gains),
             list(calibration.optical_ratios),list(modulation),
             [] if block is None else list(block),budget-size,terms,
-            None if drift is None else (list(drift.clock_gain_rates),drift.reference_s,drift.tracked),ranging)
+            None if drift is None else (list(drift.clock_gain_rates),drift.reference_s,drift.tracked),ranging,locking)
         if block is None:
             return SpectralSecondaryModel(*identity,raw)
         return SpectralSecondaryBlock(*identity,*block,raw)

@@ -669,6 +669,51 @@ The residual scales with the squared bias, so 10 m rms leaves about 2%. It is
 nearly the same in A, E and T.
 
 Limits: levels are illustrative and errors are deterministic. Random ranging
-noise multiplies the laser noise and is not modelled; neither are locking,
-which correlates the lasers, and onboard filtering.
+noise multiplies the laser noise and is not modelled; neither is onboard
+filtering. Locked lasers are treated in the next section.
 [Measurements](results/ranging-error-crema.json).
+
+#### Laser locking (TDI-04.1f.2b)
+
+`LaserLocking` ties each laser to a cavity, to the distant beam or to the
+adjacent beam. A perfect loop cancels all fluctuations of the SCI (distant) or
+REF (adjacent) beatnote. The locked laser then equals its source beam plus the
+readout, backlink and clock noise of that row, taken from the LISA-Noise graph.
+Light between spacecraft uses the true light time, never the measured one.
+`LaserLocking.standard("N1-12")` builds the 36 combinations of the topologies
+N1 to N6 and a primary laser.
+
+The laser rows of locked MOSAs then mean loop residuals: zero them for perfect
+loops.
+
+| Local qualification | Result |
+|---|---:|
+| Full complex CSD against nested equations, five topologies, TDI-1/2, with ranging errors, with and without drift | 3.9e-15 |
+| 36 topologies, static arms, exact delays: largest covariance change | 9.6e-16 |
+| 36 topologies against LISA Instrument 2.3.0 definitions | identical |
+| Covariances without locking, against the previous kernel | bit-identical |
+
+`scripts/laser_locking_pilot.py` repeats the ranging study, first epoch, seven
+bins from 5 to 60 mHz. It gives the bias rms per link that leaves laser noise at
+1% of the other noise variance.
+
+| Biases on the six links | Free lasers | Locked lasers |
+|---|---:|---:|
+| Independent, equal rms | 6.9 m | 6.9 m (36 topologies) |
+| Worst combination | 5.1 m | 2.8 to 2.9 m (N1 to N6, primary 12) |
+
+Locking does not matter for independent biases: the error of one link only
+exposes the laser received on that link. It matters when biases are related,
+because the six residuals then come from one laser and add coherently. With
+locked lasers, the worst case is reached near 60 mHz, with equal biases in absolute value and
+signs that depend on the topology. For N1-12, the three other epochs give the
+same 6.9 m; the worst combination was computed on the first epoch only.
+
+With exact delays, locking N1 to N6 changes the other noises by less than
+2e-12 on CReMA orbits. With biases of 3 to 15 m and N1-12, the noise fed through
+the loops adds less than 1e-7.
+
+Limits: loops are perfect, and beatnotes keep the synthetic values of the free
+case instead of a frequency plan. Noise levels are illustrative. The comparison
+with LISA Instrument covers the topology definitions, not simulated data.
+[Measurements](results/laser-locking-crema.json).

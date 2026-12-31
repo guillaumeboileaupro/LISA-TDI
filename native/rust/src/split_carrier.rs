@@ -8,8 +8,9 @@
 //! `eta_response` propagates
 //! clock noise uncorrected; `clock_corrected_response` removes it with the
 //! SCI and REF sidebands. The processing knows the true delays unless
-//! `with_ranging_error` gives it biased ones.
-use crate::{Error,retarded::{Drift,LINKS,LinkResponse,REVERSE,Ranging,Telescope}};
+//! `with_ranging_error` gives it biased ones. Lasers run freely unless
+//! `with_locking` ties them to other beams.
+use crate::{Error,retarded::{Drift,LINKS,LinkResponse,LockStep,Locking,REVERSE,Ranging,Telescope}};
 use lisa_noise_kernels::{carrier::{self,Term,ADJACENT,CARRIERS,MOSAS,PRIMITIVES},sideband};
 
 pub use lisa_noise_kernels::carrier::{DRIVER_LABELS,PRIMITIVES as DRIVERS};
@@ -87,7 +88,7 @@ fn eta_rows(here:usize,there:usize)->Vec<(usize,f64,bool)>{
 pub fn eta_response(gains:&[f64;CARRIERS],optical:&[f64;6])->Result<LinkResponse,Error>{
     let terms=carrier::carrier_terms(gains,optical).map_err(noise_error)?;
     let (local,delayed)=combine(&terms,PRIMITIVES,eta_rows)?;
-    let response=LinkResponse{drivers:PRIMITIVES,local,delayed,telescope:None,drift:None,ranging:None};
+    let response=LinkResponse{drivers:PRIMITIVES,local,delayed,telescope:None,drift:None,ranging:None,locking:None};
     response.validate()?;
     Ok(response)
 }
@@ -133,7 +134,7 @@ pub fn clock_corrected_response(gains:&[f64;sideband::MEASUREMENTS],optical:&[f6
     let (r_local,r_delayed)=combine(&terms,sideband::PRIMITIVES,|h,t|difference_rows(h,t,modulation))?;
     let coupling=couplings(&local,&delayed);
     let response=LinkResponse{drivers:sideband::PRIMITIVES,local,delayed,
-        telescope:Some(Box::new(Telescope{coupling,local:r_local,delayed:r_delayed})),drift:None,ranging:None};
+        telescope:Some(Box::new(Telescope{coupling,local:r_local,delayed:r_delayed})),drift:None,ranging:None,locking:None};
     response.validate()?;
     Ok(response)
 }
@@ -181,6 +182,46 @@ pub fn with_ranging_error(mut response:LinkResponse,gains:&[f64],optical:&[f64;6
         [_,t.delayed,received_difference]=combine_epochs(&terms,response.drivers,2,|h,s|difference_rows(h,s,m))?;
     }
     response.ranging=Some(Box::new(Ranging{reference_s,bias_s:*bias_s,rate:*rate,received,received_difference}));
+    response.validate()?;
+    Ok(response)
+}
+
+/// Reference beam of one laser.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum Lock{Cavity,Distant,Adjacent}
+
+/// Lock lasers, in MOSA order, on the beam seen by SCI (distant) or REF
+/// (adjacent). A perfect loop cancels all in-band fluctuations of that
+/// beatnote, so the laser follows from the measurement row itself: source
+/// beam, readout, backlink in REF, and the clock times the beatnote. rates are
+/// the gain drifts of the response, if any, with their reference time.
+pub fn with_locking(mut response:LinkResponse,gains:&[f64],optical:&[f64;6],
+    locks:&[Lock;6],drift:Option<(&[f64],f64)>)->Result<LinkResponse,Error>{
+    let carriers=gains.get(..CARRIERS).and_then(|g|g.try_into().ok()).ok_or(Error::InvalidInput)?;
+    if response.drift.is_some()!=drift.is_some() || drift.is_some_and(|d|d.0.len()!=gains.len()){
+        return Err(Error::InvalidInput);
+    }
+    let terms=carrier::carrier_terms(carriers,optical).map_err(noise_error)?;
+    let mut steps:[Option<LockStep>;6]=std::array::from_fn(|_|None);
+    for (mosa,(lock,step)) in locks.iter().zip(&mut steps).enumerate(){
+        let row=match lock{Lock::Cavity=>continue,Lock::Distant=>SCI,Lock::Adjacent=>REF}+mosa;
+        let mut out=LockStep{source:usize::MAX,link:None,local:Vec::new(),drift:Vec::new()};
+        for t in terms.iter().filter(|t|t.measurement==row){
+            if t.primitive>=6{
+                if t.coefficient!=0.{out.local.push((t.primitive,t.coefficient));}
+            }else if t.primitive!=mosa{
+                if t.coefficient!=1. || out.source!=usize::MAX{return Err(Error::InvalidInput);}
+                out.source=t.primitive;
+                // Light from link ji reaches MOSA ij.
+                out.link=t.reception.map(|here|REVERSE[here]);
+            }else if t.coefficient!=-1.{return Err(Error::InvalidInput);}
+        }
+        if let Some((rates,_))=drift{
+            if rates[row]!=0.{out.drift.push((CLOCK+(MOSAS[mosa].as_bytes()[0]-b'1') as usize,-rates[row]));}
+        }
+        *step=Some(out);
+    }
+    response.locking=Some(Box::new(Locking{steps,reference_s:drift.map_or(0.,|d|d.1)}));
     response.validate()?;
     Ok(response)
 }
@@ -330,5 +371,35 @@ mod tests{
         assert!(with_ranging_error(base.clone(),&gains[1..],&optical,None,&[0.;6],&[0.;6],0.).is_err());
         assert!(with_ranging_error(base.clone(),&gains,&optical,Some(&[0.2;6]),&[0.;6],&[0.;6],0.).is_err());
         assert!(with_ranging_error(base,&gains,&optical,None,&[f64::NAN;6],&[0.;6],0.).is_err());
+    }
+
+    #[test]
+    fn locked_lasers_follow_their_beatnote(){
+        use Lock::{Adjacent as A,Cavity as C,Distant as D};
+        let t=[-1000.,2000.];
+        let delays=DelayTable::new(&t,&[[8.1,8.2,8.3,8.4,8.5,8.6];2],&[[0.;6];2]).unwrap();
+        let geometry=Geometry{segment_samples:8,overlap_samples:4,segment_count:2,
+            window:Window::PeriodicHann,detrend_mean:true,bins:&[1,3]};
+        let f=[0.009,0.041,0.073];let all=SegmentRange{first:0,count:2};
+        let gains:[f64;CARRIERS]=std::array::from_fn(|i|0.01*(i as f64-7.));let optical=[1.;6];
+        let base=eta_response(&gains,&optical).unwrap();
+        // MOSAs 12,21,13,31,23,32: N1-12 style chain.
+        let locked=with_locking(base.clone(),&gains,&optical,&[C,D,A,D,A,A],None).unwrap();
+        let step=locked.locking.as_ref().unwrap().steps[1].clone().unwrap();
+        assert_eq!((step.source,step.link),(0,Some(0)));
+        assert_eq!(step.local,[(19,1.),(37,-gains[1])]);
+        let step=locked.locking.as_ref().unwrap().steps[2].clone().unwrap();
+        assert_eq!((step.source,step.link),(0,None));
+        assert_eq!(step.local,[(14,1.),(26,1.),(36,-gains[8])]);
+        // TDI-2 with static arms and exact delays cancels every laser, so
+        // locking changes nothing, noise fed through the loops included.
+        let run=|r:&LinkResponse|covariance_modes(&delays,r,80.,4.,2,true,&geometry,&f,
+            Measure::Independent(&[1.;3*PRIMITIVES]),all,all,8_000_000,80_000_000).unwrap();
+        let (a,b)=(run(&base),run(&locked));
+        for i in 0..24{for j in 0..24{assert!((a[i*24+j]-b[i*24+j]).abs()<1e-12*(a[i*25]*a[j*25]).sqrt());}}
+        // Loops without a free laser, and mismatched calibrations.
+        assert!(with_locking(base.clone(),&gains,&optical,&[D,D,A,D,A,A],None).is_err());
+        assert!(with_locking(base.clone(),&gains[1..],&optical,&[C;6],None).is_err());
+        assert!(with_locking(base,&gains,&optical,&[C;6],Some((&[0.;CARRIERS],0.))).is_err());
     }
 }

@@ -63,8 +63,20 @@ def nested(f,t,generation,rate,cal):
         l=LINKS.index(mosa[::-1])
         return (1-rate[l]-slope[l])*fn(t-measured(l,t))
 
-    carrier=lambda a,t:x(f"laser_{a}",t)
-    sideband=lambda a,t:x(f"laser_{a}",t)+m[a]*(x(f"clock_{a[0]}",t)+x(f"modulation_{a}",t))
+    beams=dict(zip(MOSAS,cal.locking.beams)) if cal.locking else {}
+
+    def carrier(a,t):
+        # A locked laser solves "beatnote of kind SCI or REF = 0" for itself.
+        y=x(f"laser_{a}",t);lock=beams.get(a,"cavity")
+        if lock=="cavity":
+            return y
+        if lock=="distant":
+            kind="sci";y=y+receive(lambda u:carrier(a[::-1],u),a,t)
+        else:
+            kind="ref";y=y+carrier(adjacent(a),t)+x(f"backlink_{a}",t)
+        return y+x(f"oms_{kind}_{a}",t)-gain(f"{kind}_{a}",t)*x(f"clock_{a[0]}",t)
+
+    sideband=lambda a,t:carrier(a,t)+m[a]*(x(f"clock_{a[0]}",t)+x(f"modulation_{a}",t))
 
     def beat(kind,a,t):
         beam=sideband if kind.endswith("sb") else carrier
