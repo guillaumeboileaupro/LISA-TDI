@@ -20,6 +20,8 @@ on:
       - "scripts/glitch_pilot.py"
       - "scripts/glitch_snr_pilot.py"
       - "scripts/frequency_plan_pilot.py"
+      - "scripts/sky_map_pilot.py"
+      - "src/lisa_tdi/sky_map.py"
       - "src/lisa_tdi/frequency_plan.py"
       - "src/lisa_tdi/deterministic.py"
       - "src/lisa_tdi/transient_bias.py"
@@ -111,6 +113,8 @@ jobs:
       - name: Check broadband and full isotropic response
         run: |
           python scripts/directional_response_pilot.py "$RUNNER_TEMP/esa-orbits" --native
+      - name: Qualify multipole response and HEALPix resolution
+        run: python scripts/sky_map_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Qualify independent broadband SGWB sky draws
         run: python scripts/stochastic_sky_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Check SGWB numerical convergence along the orbit
