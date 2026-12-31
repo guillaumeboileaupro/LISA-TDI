@@ -849,3 +849,42 @@ independent, and smoothing is an ideal cutoff. Products folded back by sampling
 are left out, at most 1.5% of the result here. Products of ranging noise with
 other noises, and with the clock correction, are not included.
 [Measurements](results/ranging-noise-crema.json).
+
+#### Glitches (TDI-04.1f.2b)
+
+A glitch is one event with a known shape, so it needs a waveform and not a
+covariance. `lisa_tdi.deterministic.tdi_signal` takes a function of time for any
+primitive of the carrier or sideband graph and returns XYZ or AET samples. It
+follows the retarded paths of the covariance kernel, with the same clock
+correction, ranging errors, locking and onboard filter. Functions are evaluated
+at exact retarded times, without interpolation. Glitch shapes and their units
+belong to LISA-Noise (`lisa_noise.glitches`).
+
+| Local qualification | Result |
+|---|---:|
+| Each of the 57 primitives against nested equations, TDI-1/2, with ranging errors, N4-23 locking, beatnote drift or filter | at most 8.2e-14 |
+| Step on one laser, static arms, exact ranging | below 1e-13 |
+| Step on a test mass, before its onset | exactly 0 |
+
+`scripts/glitch_pilot.py` sends one glitch at a time through the arms of four
+CReMA epochs. Largest peak over the epochs, the six MOSAs and A, E, T, in
+fractional frequency, for a rise of 1 s and a decay of 5 s, or 5 s and 50 s:
+
+| Glitch | 1 s / 5 s | 5 s / 50 s |
+|---|---:|---:|
+| Test mass, 1 pm/s velocity change | 6.9e-21 | 2.2e-21 |
+| SCI, REF or TMI readout, 1 pm jump | 4.3e-22 | 8.7e-23 |
+| Laser, 1 MHz step, exact ranging | 2.3e-21 | 3.8e-22 |
+| Laser, 1 MHz step, 1 m ranging errors | 1.5e-18 | 3.1e-19 |
+| Laser, 1 MHz step, 1 m ranging errors, N1-12 | 4.0e-18 | 5.5e-19 |
+
+Ranging errors and locking leave the test-mass and readout rows unchanged at the
+printed precision. TDI removes a laser step only as well as the ranging allows.
+The response is linear, so other amplitudes follow by scaling.
+
+Limits: amplitudes and durations are illustrative, and no measured glitch
+catalogue is used. There is no detection threshold, rate or effect on parameter
+estimation. The pilot has no onboard filter. It needs a LISA-Noise revision with
+`lisa_noise.glitches`, later than the one pinned in `requirements-pilot.txt`, so
+it does not run in CI yet.
+[Measurements](results/glitch-crema.json).

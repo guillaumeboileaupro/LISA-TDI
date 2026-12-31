@@ -123,6 +123,35 @@ pub fn covariance_band<'py>(py:Python<'py>,times:Vec<f64>,delays:Vec<[f64;6]>,
         response,Selection::Band{bandwidth,workers},max_working_bytes,max_terms)
 }
 
+/// Retarded XYZ paths of chosen drivers, as f64 rows (sample, channel, driver
+/// position, delay, weight, Doppler factor). Calibration as in
+/// split_carrier_covariance, without filter; separate_light keeps received
+/// light apart from processing delays, as a filter needs.
+#[pyfunction]
+#[pyo3(signature=(times,delays,rates,start_s,cadence_s,generation,count,drivers,clock_gains,
+    optical_ratios,modulation_ratios,max_paths,drift=None,ranging=None,locking=None,separate_light=false))]
+pub fn driver_paths<'py>(py:Python<'py>,times:Vec<f64>,delays:Vec<[f64;6]>,rates:Vec<[f64;6]>,
+    start_s:f64,cadence_s:f64,generation:usize,count:usize,drivers:Vec<usize>,clock_gains:Vec<f64>,
+    optical_ratios:[f64;6],modulation_ratios:Vec<f64>,max_paths:usize,drift:Option<(Vec<f64>,f64,bool)>,
+    ranging:Option<([f64;6],[f64;6],f64)>,locking:Option<[u8;6]>,separate_light:bool)->PyResult<Bound<'py,PyBytes>>{
+    let ranging=ranging.or(separate_light.then_some(([0.;6],[0.;6],0.)));
+    let response=eta(&clock_gains,&optical_ratios,&modulation_ratios,drift,ranging,locking,None)?;
+    let paths=py.allow_threads(||{
+        let table=DelayTable::new(&times,&delays,&rates)?;
+        lisa_tdi_kernels::retarded::driver_paths(&table,&response,start_s,cadence_s,generation,count,&drivers,max_paths)
+    }).map_err(|e|match e{
+        Error::Allocation=>PyMemoryError::new_err("driver paths exceed the path budget"),
+        _=>PyValueError::new_err(format!("native driver paths: {e:?}")),
+    })?;
+    PyBytes::new_with(py,paths.len()*48,|buf|{
+        for (row,p) in buf.chunks_exact_mut(48).zip(&paths){
+            let v=[p.sample as f64,p.channel as f64,p.driver as f64,p.delay_s,p.weight,p.doppler];
+            for (dst,x) in row.chunks_exact_mut(8).zip(v){dst.copy_from_slice(&x.to_le_bytes());}
+        }
+        Ok(())
+    })
+}
+
 fn decode(bytes:&[u8])->PyResult<Vec<f64>>{
     if bytes.len()%8!=0{return Err(PyValueError::new_err("expected little-endian f64 bytes"));}
     let mut v=Vec::new();
