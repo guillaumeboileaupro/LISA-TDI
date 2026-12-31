@@ -184,6 +184,7 @@ pub mod sky_map;
 
 pub mod orbit;
 pub mod broadband;
+pub mod velocity;
 
 pub mod stochastic;
 

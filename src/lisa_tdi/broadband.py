@@ -37,6 +37,10 @@ class SampledStrain:
         if not np.isfinite(self._coeff).all():
             raise ValueError("strain interpolation outside floating-point range")
         self._coeff.setflags(write=False)
+        # Integral of whole cells, in units of the cadence, for mean().
+        whole = self._coeff[:, 0]+self._coeff[:, 1]/2+self._coeff[:, 2]/3+self._coeff[:, 3]/4
+        self._cumulative = np.concatenate((np.zeros((1, 2)), np.cumsum(whole, axis=0)))
+        self._cumulative.setflags(write=False)
 
     def mean_derivative(self, right_s, duration_s):
         """Return [h(right)-h(right-duration)]/duration and support mask.
@@ -83,6 +87,41 @@ class SampledStrain:
         out[valid] = result/self.cadence_s
         if not np.isfinite(out[valid]).all():
             raise ValueError("strain response outside floating-point range")
+        return out, valid
+
+    def mean(self, right_s, duration_s):
+        """Return the mean of h over [right-duration, right] and support mask.
+
+        Exact for the interpolant; the zero-duration value is h(right).
+        """
+        right, duration = np.broadcast_arrays(np.asarray(right_s, dtype=float),
+                                               np.asarray(duration_s, dtype=float))
+        q = (right-self.start_s)/self.cadence_s
+        d = duration/self.cadence_s
+        left = q-d
+        valid = (np.isfinite(q) & np.isfinite(d) & (d >= 0)
+                 & (left >= 0) & (q <= self._n-1))
+        out = np.full(q.shape+(2,), np.nan)
+        q, l = q[valid], left[valid]
+        i = np.minimum(q.astype(int), self._n-2)
+        j = np.minimum(l.astype(int), self._n-2)
+        u, v = q-i, l-j
+
+        def average(coeff, x, y):
+            x, y = x[:, None], y[:, None]
+            return (coeff[:, 0]+coeff[:, 1]*(x+y)/2+coeff[:, 2]*(x*x+x*y+y*y)/3
+                    +coeff[:, 3]*(x+y)*(x*x+y*y)/4)
+
+        result = np.empty((len(q), 2))
+        same = i == j
+        result[same] = average(self._coeff[i[same]], u[same], v[same])
+        i, j, u, v = (a[~same] for a in (i, j, u, v))
+        # Lengths of the partial and whole cells, never a small difference.
+        length = u+(i-j-1)+(1-v)
+        result[~same] = (u[:, None]*average(self._coeff[i], u, np.zeros_like(u))
+                         +(1-v)[:, None]*average(self._coeff[j], np.ones_like(v), v)
+                         +(self._cumulative[i]-self._cumulative[j+1]))/length[:, None]
+        out[valid] = result
         return out, valid
 
 

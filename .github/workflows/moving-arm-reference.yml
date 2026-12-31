@@ -22,6 +22,9 @@ on:
       - "scripts/frequency_plan_pilot.py"
       - "scripts/sky_map_pilot.py"
       - "scripts/external_map_pilot.py"
+      - "scripts/velocity_response_pilot.py"
+      - "src/lisa_tdi/velocity_response.py"
+      - "native/rust/src/velocity.rs"
       - "src/lisa_tdi/sky_map.py"
       - "src/lisa_tdi/frequency_plan.py"
       - "src/lisa_tdi/deterministic.py"
@@ -132,3 +135,5 @@ jobs:
         run: python scripts/external_response_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Compare directional maps with the external reference on two epochs
         run: python scripts/external_map_pilot.py "$RUNNER_TEMP/esa-orbits" --days 0 183
+      - name: Measure velocity corrections for a loud black-hole binary
+        run: python -W ignore scripts/velocity_response_pilot.py "$RUNNER_TEMP/esa-orbits" --days 30 --nside 1

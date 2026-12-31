@@ -11,6 +11,7 @@ from .ephemeris import read_esa_oem_states
 from .optical_links import LINKS
 from .plane_wave import PolarizationFrame
 from .retarded import TabulatedDelays
+from .velocity_response import VELOCITY_PARTS, _selection
 
 
 def _real(x):
@@ -105,4 +106,21 @@ def xyz_strain_response_native(times_s,*,geometry,frame,strain,generation,worker
         raise ValueError("generation must be 1 or 2")
     args=_args(times_s,geometry,frame,strain,workers)
     y,v=strain._native.xyz(*args,generation,workers)
+    return StrainResponse(np.asarray(y),np.asarray(v,dtype=bool),("X","Y","Z"))
+
+
+def link_velocity_correction_native(times_s,*,geometry,frame,strain,parts=VELOCITY_PARTS,workers=1):
+    """Native link_velocity_correction of velocity_response.py."""
+    args=_args(times_s,geometry,frame,strain,workers)
+    y,v=strain._native.velocity_links(*args,_selection(parts),workers)
+    return StrainResponse(np.asarray(y),np.asarray(v,dtype=bool),LINKS)
+
+
+def xyz_velocity_correction_native(times_s,*,geometry,frame,strain,generation,
+                                   parts=VELOCITY_PARTS,workers=1):
+    """Native xyz_velocity_correction of velocity_response.py."""
+    if type(generation) is not int or generation not in (1,2):
+        raise ValueError("generation must be 1 or 2")
+    args=_args(times_s,geometry,frame,strain,workers)
+    y,v=strain._native.velocity_xyz(*args,_selection(parts),generation,workers)
     return StrainResponse(np.asarray(y),np.asarray(v,dtype=bool),("X","Y","Z"))

@@ -283,3 +283,66 @@ Limits: shared orbits and light times, so orbit and time conventions are not
 tested here (TDI-03.2e). Both sides use the leading-order response, without
 velocity-dependent terms (TDI-03.2d). The workflow runs two of the six epochs.
 [Measurements](results/external-map-crema.json).
+
+## Velocity-dependent response corrections (TDI-03.2d)
+
+`velocity_response.py` and the Rust kernel `velocity.rs` give the part of the GW
+response that is first order in spacecraft velocity, from Eq. (39) of van der
+Steen et al., [arXiv:2509.10038v3](https://arxiv.org/abs/2509.10038v3). It is
+returned separately, to be added to the sampled-strain response. The published
+terms are regrouped into four parts that stay finite for a wave along a link:
+
+| Part | Published terms |
+|---|---|
+| `boost` + `differential` | localized redshift and both point-ahead terms |
+| `line_of_sight` | line of sight bent by the wave, times the relative velocity |
+| `spacecraft` | velocity change of the free-falling spacecraft |
+
+These terms change the frequency shift of a link. The delay-rate Jacobians of the
+TDI chain are a separate factor, applied equally to both responses.
+
+### Independent check
+
+The tests do not reuse the published terms. They solve the photon travel time
+between free-falling masses in the wave, by a complex step in strain, and
+differentiate it in time.
+
+| Velocity over c | Largest link response | Largest correction | Left after correction |
+|---:|---:|---:|---:|
+| 1e-3 | 0.238 | 7.2e-4 | 1.4e-6 |
+| 1e-4 | 0.237 | 7.2e-5 | 1.4e-8 |
+
+The remainder falls by 100 when the velocity falls by 10: it is second order.
+TDI-1 and TDI-2 pass the same check against the derivative of the total phase.
+
+### Loud black-hole binary
+
+`scripts/velocity_response_pilot.py` uses the (2,2) mode of IMRPhenomT (LALSuite
+8.0.2): redshifted mass 5e6 solar masses, equal masses, spins 0.7, 6.8 Gpc, last
+10.4 days, TDI-2 A and E, 48 sky directions, mergers on days 30 and 121.
+
+| Over the 96 cases | Median (day 30, day 121) | Largest |
+|---|---:|---:|
+| SNR of the residual when the terms are left out | 1.27, 1.31 | 2.01 |
+| Same, over the signal SNR | 7.5e-5, 8.6e-5 | 1.9e-4 |
+| Same, after fitting one amplitude, phase and time shift | 0.47, 0.56 | 1.88 |
+
+The signal SNR runs from 1.0e4 to 2.8e4. The largest values agree with the paper,
+which quotes about 2 and 0.02%. In the case with the largest residual:
+
+- the spacecraft part alone gives 2.05, line of sight 0.31, boost 0.09 and
+  differential 0.03;
+- the mean phase shift is 1.0e-4 rad, and stays so at 1e6 and 2e7 solar masses,
+  where the residual SNR is 0.57 and 1.39;
+- near merger the terms are 1.8e-4 of the signal, against 7.0e-8 for ignoring the
+  delay-rate Jacobians.
+
+Rust and Python corrections agree within 3.4e-13. The run took 4 min 30 s with ten
+workers; the workflow runs 12 directions and one merger day.
+
+Limits: first order in velocity and strain; spacecraft velocities are relative to
+the Sun, not the solar-system barycentre; SciRD noise with equal arms and no
+Galactic foreground; one mode and the last days only; no parameter estimation, so
+the effect on source parameters is not known. The harmonic, sky-map and
+stochastic responses remain leading order.
+[Measurements](results/velocity-response-crema.json).

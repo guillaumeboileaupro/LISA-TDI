@@ -12,6 +12,8 @@ pub struct SampledStrain {
     start:f64,
     dt:f64,
     coeff:Vec<Coeff>,
+    /// Integral of whole cells in units of the cadence, for `mean`.
+    cumulative:Vec<Pair>,
 }
 
 fn finite_pair(x:Pair)->bool{x.iter().all(|v|v.is_finite())}
@@ -48,7 +50,40 @@ impl SampledStrain {
             if !row.iter().all(|&x|finite_pair(x)){return Err(Error::NonFinite);}
             coeff.push(row);
         }
-        Ok(Self{start,dt,coeff})
+        let mut cumulative=Vec::with_capacity(n);
+        let mut sum=[0.;2];
+        cumulative.push(sum);
+        for k in &coeff{
+            sum=std::array::from_fn(|p|sum[p]+(k[0][p]+k[1][p]/2.+k[2][p]/3.+k[3][p]/4.));
+            cumulative.push(sum);
+        }
+        if !finite_pair(sum){return Err(Error::NonFinite);}
+        Ok(Self{start,dt,coeff,cumulative})
+    }
+    pub(crate) fn start(&self)->f64{self.start}
+    /// Mean of the interpolant over [right-duration,right]; h(right) at zero
+    /// duration. None denotes absent sample support, not an extrapolation.
+    pub fn mean(&self,right:f64,duration:f64)->Result<Option<Pair>,Error>{
+        let q=(right-self.start)/self.dt;
+        let d=duration/self.dt;
+        let left=q-d;
+        let n=self.coeff.len();
+        if !q.is_finite() || !d.is_finite() || d<0. || left<0. || q>n as f64{
+            return Ok(None);
+        }
+        let i=(q as usize).min(n-1);
+        let j=(left as usize).min(n-1);
+        let (u,v)=(q-i as f64,left-j as f64);
+        let average=|k:&Coeff,x:f64,y:f64,p:usize|k[0][p]+k[1][p]*(x+y)/2.
+            +k[2][p]*(x*x+x*y+y*y)/3.+k[3][p]*(x+y)*(x*x+y*y)/4.;
+        let mean=std::array::from_fn(|p|if i==j{average(&self.coeff[i],u,v,p)}else{
+            // Lengths of the partial and whole cells, never a small difference.
+            let length=u+(i-j-1) as f64+(1.-v);
+            (u*average(&self.coeff[i],u,0.,p)+(1.-v)*average(&self.coeff[j],1.,v,p)
+                +(self.cumulative[i][p]-self.cumulative[j+1][p]))/length
+        });
+        if !finite_pair(mean){return Err(Error::NonFinite);}
+        Ok(Some(mean))
     }
     /// Exact secant of the piecewise cubic; derivative limit at zero duration.
     /// None denotes absent sample support, not an extrapolation.
@@ -136,10 +171,19 @@ fn parallel<const N:usize>(times:&[f64],workers:usize,
 /// Six sender-receiver links in the common declared LINKS ordering.
 pub fn link_response(geometry:&Constellation,strain:&SampledStrain,frame:Frame,
         times:&[f64],workers:usize)->Result<Vec<ResponseRow<6>>,Error>{
+    links_of(geometry,times,workers,|_,t,cone|one_link(t,cone,frame,strain))
+}
+
+/// Link index, reception time and light cone to one link value.
+pub(crate) trait LinkValue:Fn(usize,f64,LightCone)->Result<Option<f64>,Error>+Sync{}
+impl<F:Fn(usize,f64,LightCone)->Result<Option<f64>,Error>+Sync> LinkValue for F{}
+
+pub(crate) fn links_of(geometry:&Constellation,times:&[f64],workers:usize,
+        value:impl LinkValue)->Result<Vec<ResponseRow<6>>,Error>{
     parallel(times,workers,|t|{
         let mut row=ResponseRow{values:[f64::NAN;6],valid:[false;6]};
         for link in 0..6{
-            if let Some(y)=one_link(t,geometry.light_cone(link,t)?,frame,strain)?{
+            if let Some(y)=value(link,t,geometry.light_cone(link,t)?)?{
                 row.values[link]=y;row.valid[link]=true;
             }
         }
@@ -151,6 +195,11 @@ pub fn link_response(geometry:&Constellation,strain:&SampledStrain,frame:Frame,
 /// measurements. Each worker keeps only one row of XYZ and the beam prefix.
 pub fn xyz_response(geometry:&Constellation,strain:&SampledStrain,frame:Frame,
         times:&[f64],generation:usize,workers:usize)->Result<Vec<ResponseRow<3>>,Error>{
+    xyz_of(geometry,times,generation,workers,|_,t,cone|one_link(t,cone,frame,strain))
+}
+
+pub(crate) fn xyz_of(geometry:&Constellation,times:&[f64],generation:usize,workers:usize,
+        value:impl LinkValue)->Result<Vec<ResponseRow<3>>,Error>{
     let paths=paths(generation)?;
     parallel(times,workers,|t|{
         let mut row=ResponseRow{values:[0.;3],valid:[true;3]};
@@ -161,7 +210,7 @@ pub fn xyz_response(geometry:&Constellation,strain:&SampledStrain,frame:Frame,
                 for &link in beam.iter().take(4*generation){
                     let q=t-offset;
                     let cone=geometry.light_cone(link,q)?;
-                    if let Some(y)=one_link(q,cone,frame,strain)?{row.values[i]+=sign*jac*y;}
+                    if let Some(y)=value(link,q,cone)?{row.values[i]+=sign*jac*y;}
                     else{row.valid[i]=false;}
                     offset+=cone.tau_s;
                     jac*=1.-cone.rate;
@@ -190,6 +239,10 @@ mod tests{
             let v=s.mean_derivative(q,d).unwrap().unwrap();
             assert!((v[0]-(3.*q*q-3.*q*d+d*d-2.)).abs()<2e-14);
             assert!((v[1]-(4.*q-2.*d)).abs()<2e-14);
+            let p=q-d;
+            let mean=s.mean(q,d).unwrap().unwrap();
+            assert!((mean[0]-((q+p)*(q*q+p*p)/4.-(q+p))).abs()<2e-14);
+            assert!((mean[1]-(2.*(q*q+q*p+p*p)/3.+3.)).abs()<2e-14);
         }
         assert!(s.mean_derivative(3.1,0.1).unwrap().is_none());
         assert!(s.mean_derivative(-3.,0.1).unwrap().is_none());
