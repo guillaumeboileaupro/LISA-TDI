@@ -601,10 +601,40 @@ This model needs a wider band than OMS/TM alone, because the f^(2/3) modulation
 noise of LISA Instrument is not smooth at 0 Hz. With an f^2 control, bandwidth
 2 gives 9.1e-9 for 8 segments. Around null 2, bandwidth 2 already gives 3.1e-8.
 Use bandwidth 8 for a few hours. In a one-day trial, bandwidth 2 was rejected
-as not positive definite; the width needed for one day was not measured.
+as not positive definite; the width needed for one day is measured below.
 [Measurements](results/full-model-band-crema.json).
 
 The kernel is about 2.4 times faster on this model: contiguous projection and
 accumulation, bit-identical, and merged path terms, which change results by at
 most 2.2e-16 of the scaled covariance. CI passed on
 [PR #33](https://github.com/guillaumeboileaupro/LISA-TDI/pull/33), [normal CI 52835927543](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52835927543), [ESA CI 52835927512](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52835927512).
+
+#### Bandwidth for one day (TDI-04.1f.2b)
+
+`scripts/day_band_pilot.py` freezes the arms at one epoch. The noise is then
+stationary, and one row of blocks gives the whole one-day covariance. The run
+takes about 95 s for four epochs, without computing the moving-arm covariance.
+
+Standard deviation of the NLL error in bins 2..6, full 57-primitive model,
+first epoch, 64 random probes (6 to 9% uncertainty):
+
+| Bandwidth | 32 segments (2.3 h) | 168 segments (12 h) | 336 segments (1 day) |
+|---:|---:|---:|---:|
+| 2 | 2.4e-2 | 0.61 | not positive definite |
+| 4 | 1.9e-4 | 6.3e-3 | 2.8e-2 |
+| 6 | 1.5e-5 | 5.6e-4 | 2.5e-3 |
+| 8 | 2.1e-6 | 9.5e-5 | 4.2e-4 |
+| 12 | 1.1e-7 | 7.2e-6 | 3.3e-5 |
+| 16 | 1.1e-8 | 1.1e-6 | 5.1e-6 |
+
+**Bandwidth 8 is enough for one day** if an NLL error of 1e-3 is acceptable.
+The three other epochs agree within the probe uncertainty.
+
+Checks: the independent transfer agrees with the native kernel to 3.4e-14 on
+four segments. For 8, 16 and 32 segments, the errors are within 23% of the
+moving-arm ones for bandwidth 2, and within 12% for bandwidths 4 to 8. The
+rejection of bandwidth 2 seen in the one-day moving-arm trial is reproduced.
+
+Arm motion and beatnote drift over the day are not included. Errors near 5e-8
+are the rounding floor of this calculation.
+[Measurements](results/day-band-width-crema.json).
