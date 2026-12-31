@@ -669,8 +669,7 @@ The residual scales with the squared bias, so 10 m rms leaves about 2%. It is
 nearly the same in A, E and T.
 
 Limits: levels are illustrative and errors are deterministic. Random ranging
-noise multiplies the laser noise and is not modelled. Locked lasers and onboard
-filters are treated in the next sections.
+noise, locked lasers and onboard filters are treated in the next sections.
 [Measurements](results/ranging-error-crema.json).
 
 #### Laser locking (TDI-04.1f.2b)
@@ -803,3 +802,50 @@ studied, 5 mHz. Interpolation between telemetry samples is ideal. Only laser
 noise is folded in this pilot. The real chain, with its successive filters and
 rates, is not modelled.
 [Measurements](results/aliasing-crema.json).
+
+#### Random ranging noise (TDI-04.1f.2b)
+
+A delay wrong by a random n(t) adds -d/dt [n(t) (D x)(t)] to first order: ranging
+noise multiplies the delayed signal. No linear response to independent drivers
+describes this, so `lisa_tdi.ranging_noise` gives the CSD of the product as a
+separate, independent noise part. `ranging_laser_csd` convolves the ranging and
+laser spectra. `ranging_beatnote_csd` covers constant beatnote offsets, for a
+TDI that combines total beatnote frequencies. The product is not Gaussian, so a
+Gaussian likelihood using this CSD is an approximation.
+
+| Local qualification | Result |
+|---|---:|
+| Laser products against nested noisy delays, TDI-1/2, free, N1-12, N4-23 | 2.7e-5 (finite-difference limit) |
+| Beatnote products against nested noisy delays, TDI-1/2 | below 1e-6 |
+| Noise much slower than the band, against constant biases in the native kernel | below 1e-3 |
+| Change when the node count doubles, CReMA pilot | at most 0.14% |
+
+`scripts/ranging_noise_pilot.py` uses white ranging noise at 3 ns/sqrt(Hz), or
+0.9 m/sqrt(Hz), the LISA Instrument 2.3.0 default. It extends to the 2 Hz
+Nyquist frequency, or to a lower one after ideal smoothing. Ratio of ranging
+times laser noise to the other noise variance, worst of four epochs, free
+lasers:
+
+| Ranging noise up to | rms | 5 mHz | 10 mHz | 30 mHz | 50 mHz | 60 mHz |
+|---|---:|---:|---:|---:|---:|---:|
+| 2 Hz | 1.27 m | 2.4% | 0.22% | 0.36% | 0.10% | 44% |
+| 0.1 Hz | 0.28 m | 0.13% | 0.012% | 0.019% | 0.006% | 2.4% |
+| 0.01 Hz | 0.09 m | 2.2e-5 | 2.6e-6 | 4.7e-6 | 2.2e-6 | 4.1e-4 |
+
+**Fast ranging noise is worse than a constant bias of the same rms.** TDI
+suppresses the residual of a bias near its transfer nulls and at low frequency,
+like the other noises. Fast noise mixes laser noise from all frequencies and
+fills these nulls. The null near 60 mHz sets the lowest limit: 0.19 m rms up to
+2 Hz for 1%, against 6.9 m for biases. Lasers locked as N1-12 give the same
+limit within 1%.
+
+**TDI must not be applied to total beatnote frequencies with such ranging.** With
+synthetic beatnotes up to 22 MHz, the same noise would exceed the other noise
+variance by 7e7 to 7e8. Staying at 1% would take 3.4 micrometres/sqrt(Hz). This
+term vanishes when a smooth trend is removed from each beatnote before TDI.
+
+Limits: levels and beatnotes are illustrative, arms are frozen, links are
+independent, and smoothing is an ideal cutoff. Products folded back by sampling
+are left out, at most 1.5% of the result here. Products of ranging noise with
+other noises, and with the clock correction, are not included.
+[Measurements](results/ranging-noise-crema.json).
