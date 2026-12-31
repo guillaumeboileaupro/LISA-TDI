@@ -19,6 +19,8 @@ on:
       - "scripts/ranging_noise_pilot.py"
       - "scripts/glitch_pilot.py"
       - "scripts/glitch_snr_pilot.py"
+      - "scripts/frequency_plan_pilot.py"
+      - "src/lisa_tdi/frequency_plan.py"
       - "src/lisa_tdi/deterministic.py"
       - "src/lisa_tdi/transient_bias.py"
       - "src/lisa_tdi/ranging_noise.py"
@@ -119,5 +121,7 @@ jobs:
         run: python scripts/galactic_foreground_pilot.py "$RUNNER_TEMP/esa-orbits" --realizations 16
       - name: Install independent response reference
         run: python -m pip install -r requirements-reference.txt
+      - name: Search constant frequency plans for two locking configurations
+        run: python scripts/frequency_plan_pilot.py "$RUNNER_TEMP/esa-orbits" --configurations N1-12 N3-12
       - name: Compare DDPC links and PyTDI-1 and PyTDI-2
         run: python scripts/external_response_pilot.py "$RUNNER_TEMP/esa-orbits"

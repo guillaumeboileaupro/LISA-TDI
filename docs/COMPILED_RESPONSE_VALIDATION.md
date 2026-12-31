@@ -935,3 +935,52 @@ shape and arrival time, so a real search needs more. It depends on the segment:
 in A and E (34% with T), and by up to 47% for lasers with exact ranging in A and
 E, or a factor 2.6 with T. Glitch rates and measured amplitudes are not included.
 [Measurements](results/glitch-snr-crema.json).
+
+#### Frequency plan (TDI-04.1f.2b)
+
+`lisa_tdi.frequency_plan.FrequencyPlan` takes a laser locking and one constant
+locking beatnote per locked laser. It gives the laser offsets and all SCI and REF
+beatnotes along the orbit, Doppler shifts included, and the matching
+`SidebandCalibration` with its linear drift. This replaces the synthetic
+beatnotes of the earlier pilots.
+
+| Local qualification | Result |
+|---|---:|
+| Locked beatnotes equal the plan, 36 configurations | 1e-7 relative (tolerance) |
+| Round trip along each arm, 36 configurations | below 1e-3 Hz (tolerance) |
+| Laser, SCI, REF and sideband beatnotes against LISA Instrument 2.3.0, six configurations, moving arms, no noise | at most 0.024 Hz, for beatnotes of 5 to 20 MHz |
+
+The LISA Instrument comparison was a one-time local run and is not in CI.
+
+`scripts/frequency_plan_pilot.py` requires every SCI and REF beatnote to stay
+between 5 and 25 MHz. This band is an assumption. Linear programs look for
+constant locking beatnotes, over 4.5 years of CReMA orbits from 2038-01-01.
+Doppler shifts reach 9.0 MHz on one arm.
+
+| Result over the 36 locking configurations | Value |
+|---|---:|
+| Configurations with a constant plan for the first year | 36 |
+| Margin to the band edges in the first year | 2.3 to 4.0 MHz |
+| Configurations with one constant plan for 4.5 years | 0 |
+| Duration of the first plan | 716 to 977 days |
+| Constant plans needed for 4.5 years | 6 or 7 |
+
+Noise with the first-year plan of N1-12, four epochs, largest value from 5 to
+60 mHz, relative to the noise without clock terms:
+
+| Contribution | Synthetic beatnotes | Planned beatnotes |
+|---|---:|---:|
+| Clock noise left after correction | below 1e-11 | below 1e-11 |
+| Noise added by the correction | 36% | 18% to 44% |
+| Clock noise if beatnotes are one hour old | not computed | at most 1.3e-4 |
+| Clock noise if beatnotes are one day old | not computed | 1.1% to 7.6% |
+
+**Beatnotes must be refreshed more often than once a day.** They drift by up to
+1.8 Hz/s, and the clock correction uses them as weights.
+
+Limits: noise levels are illustrative. Sideband beatnotes and the spacing between
+beatnotes are not constrained. Both ends of an arm are assumed to have opposite
+beatnote signs, which holds whenever Doppler shifts are small; other choices could
+lower the number of plans. Changing plan is not modelled. The linear programs
+sample the orbit once a day.
+[Measurements](results/frequency-plan-crema.json).
