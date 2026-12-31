@@ -884,7 +884,54 @@ The response is linear, so other amplitudes follow by scaling.
 
 Limits: amplitudes and durations are illustrative, and no measured glitch
 catalogue is used. There is no detection threshold, rate or effect on parameter
-estimation. The pilot has no onboard filter. It needs a LISA-Noise revision with
-`lisa_noise.glitches`, later than the one pinned in `requirements-pilot.txt`, so
-it does not run in CI yet.
+estimation here; the next section covers one segment. The pilot has no onboard
+filter.
 [Measurements](results/glitch-crema.json).
+
+#### Glitch signal-to-noise ratio and bias (TDI-04.1f.2b)
+
+`lisa_tdi.transient_bias` takes the Fourier coordinates h of a glitch and the
+exact covariance C of the noise. The signal-to-noise ratio (SNR) is
+sqrt(h C^-1 h). It also bounds the bias, in units of sigma, of any single
+amplitude fitted in the same data. A Gaussian likelihood that ignores the glitch
+shifts the noise levels by F^-1 (h C^-1 C_i C^-1 h)/2, which grows as the square
+of the glitch amplitude.
+
+| Local qualification | Result |
+|---|---:|
+| Joint noise-level shift against direct maximization of the averaged likelihood | 2e-3 (tolerance, small glitch) |
+| Overall level against the closed form SNR^2/sqrt(2N) | 1e-9 (tolerance) |
+| CReMA pilot, twice the frequency nodes, relative SNR change | below 1e-6 |
+| CReMA pilot, half the cadence, relative SNR change | 0.2% in A and E, 3.8% with T |
+
+`scripts/glitch_snr_pilot.py` puts one glitch in the middle of one 1000 s Hann
+segment, 1 to 80 mHz, for two CReMA epochs. Two noise levels are fitted, test
+mass and readout. Values for A and E, worst MOSA:
+
+| Glitch, rise / decay | SNR per unit | Amplitude for SNR 8 | Amplitude for a 1 sigma level bias |
+|---|---:|---:|---:|
+| Test mass, 1 s / 5 s | 29 per pm/s | 0.27 pm/s | 0.078 pm/s |
+| Test mass, 5 s / 50 s | 22 per pm/s | 0.36 pm/s | 0.095 pm/s |
+| SCI readout, 1 s / 5 s | 0.37 per pm | 22 pm | 10 pm |
+| SCI readout, 5 s / 50 s | 0.19 per pm | 42 pm | 14 pm |
+| Laser, 1 s / 5 s, 1 m ranging errors | 1300 per MHz | 6.2 kHz | 2.8 kHz |
+| Laser, 5 s / 50 s, 1 m ranging errors | 670 per MHz | 12 kHz | 4.0 kHz |
+
+REF and TMI readouts are within 6% of SCI for the SNR.
+
+**A glitch too weak to be detected can already bias the noise levels.** In one
+segment, the 1 sigma shift is reached at an SNR of 2.3 for a fast test-mass
+glitch. For a single glitch in more data of the same kind, the shift relative to
+sigma falls as one over the square root of the number of segments.
+
+**Exact ranging does not hide laser steps from T.** The arms still move, and the
+small residual falls in T, whose modelled noise is very low below 5 mHz. A 1 MHz
+step then has an SNR up to 220 with T, but 9 without it. Real low-frequency noise
+in T is poorly known, so results without T are the safer ones.
+
+Limits: noise levels and glitch shapes are illustrative. The SNR assumes a known
+shape and arrival time, so a real search needs more. It depends on the segment:
+1500 s instead of 1000 s changes it by 5% for test masses, by 0.5% for readouts
+in A and E (34% with T), and by up to 47% for lasers with exact ranging in A and
+E, or a factor 2.6 with T. Glitch rates and measured amplitudes are not included.
+[Measurements](results/glitch-snr-crema.json).

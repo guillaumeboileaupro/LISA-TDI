@@ -17,6 +17,10 @@ on:
       - "scripts/onboard_filter_pilot.py"
       - "scripts/aliasing_pilot.py"
       - "scripts/ranging_noise_pilot.py"
+      - "scripts/glitch_pilot.py"
+      - "scripts/glitch_snr_pilot.py"
+      - "src/lisa_tdi/deterministic.py"
+      - "src/lisa_tdi/transient_bias.py"
       - "src/lisa_tdi/ranging_noise.py"
       - "native/rust/src/block_band.rs"
       - "native/rust/src/split_carrier.rs"
@@ -96,6 +100,10 @@ jobs:
         run: python scripts/aliasing_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Measure random ranging noise times laser noise
         run: python scripts/ranging_noise_pilot.py "$RUNNER_TEMP/esa-orbits"
+      - name: Send glitches through TDI
+        run: python scripts/glitch_pilot.py "$RUNNER_TEMP/esa-orbits"
+      - name: Measure glitch signal-to-noise ratio and noise-level bias
+        run: python scripts/glitch_snr_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Check directional signal and mixed complex CSD
         run: python scripts/moving_arm_signal_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Check broadband and full isotropic response
