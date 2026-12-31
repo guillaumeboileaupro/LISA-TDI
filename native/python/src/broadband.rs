@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-use lisa_tdi_kernels::{broadband::{self, Frame, SampledStrain}, orbit::{Constellation, Orbit, Vector}, Error};
+use lisa_tdi_kernels::{broadband::{self, Frame, SampledStrain}, velocity, orbit::{Constellation, Orbit, Vector}, Error};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
@@ -65,6 +65,23 @@ impl NativeSampledStrain{
         let frame=Frame::new(u,v,k).map_err(err)?;
         let geometry=&geometry.geometry;
         py.allow_threads(||broadband::xyz_response(geometry,&self.strain,frame,&times,generation,workers))
+            .map(|r|r.into_iter().map(|x|(x.values,x.valid)).unzip()).map_err(err)
+    }
+    /// O(v/c) correction only, for the selected parts.
+    #[allow(clippy::too_many_arguments)]
+    fn velocity_links(&self,py:Python<'_>,geometry:PyRef<'_, NativeConstellation>,times:Vec<f64>,
+             u:Vector,v:Vector,k:Vector,parts:[bool;4],workers:usize)->PyResult<(Vec<[f64;6]>,Vec<[bool;6]>)>{
+        let frame=Frame::new(u,v,k).map_err(err)?;
+        let geometry=&geometry.geometry;
+        py.allow_threads(||velocity::link_correction(geometry,&self.strain,frame,&times,parts,workers))
+            .map(|r|r.into_iter().map(|x|(x.values,x.valid)).unzip()).map_err(err)
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn velocity_xyz(&self,py:Python<'_>,geometry:PyRef<'_, NativeConstellation>,times:Vec<f64>,
+           u:Vector,v:Vector,k:Vector,parts:[bool;4],generation:usize,workers:usize)->PyResult<(Vec<[f64;3]>,Vec<[bool;3]>)>{
+        let frame=Frame::new(u,v,k).map_err(err)?;
+        let geometry=&geometry.geometry;
+        py.allow_threads(||velocity::xyz_correction(geometry,&self.strain,frame,&times,parts,generation,workers))
             .map(|r|r.into_iter().map(|x|(x.values,x.valid)).unzip()).map_err(err)
     }
 }
