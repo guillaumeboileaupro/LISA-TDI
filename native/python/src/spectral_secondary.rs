@@ -75,19 +75,20 @@ pub fn secondary_factor_covariance<'py>(py:Python<'py>,times:Vec<f64>,delays:Vec
 /// correction follows the drift. ranging: measured minus true delay of each
 /// directed link, as biases (s), rates and their reference time. locking:
 /// 0 cavity, 1 distant or 2 adjacent beam, for each laser in MOSA order.
+/// filter: coefficients and lags (s) applied to every measurement.
 #[pyfunction]
 #[pyo3(signature=(times,delays,rates,start_s,cadence_s,generation,aet,segment_samples,overlap_samples,
     segment_count,window,detrend_mean,bins,frequencies,rank,measure,clock_gains,optical_ratios,
-    modulation_ratios,ranges,max_working_bytes,max_terms,drift=None,ranging=None,locking=None))]
+    modulation_ratios,ranges,max_working_bytes,max_terms,drift=None,ranging=None,locking=None,filter=None))]
 pub fn split_carrier_covariance<'py>(py:Python<'py>,times:Vec<f64>,delays:Vec<[f64;6]>,
     rates:Vec<[f64;6]>,start_s:f64,cadence_s:f64,generation:usize,aet:bool,
     segment_samples:usize,overlap_samples:usize,segment_count:usize,window:&str,
     detrend_mean:bool,bins:Vec<usize>,frequencies:Vec<f64>,rank:usize,measure:&[u8],
     clock_gains:Vec<f64>,optical_ratios:[f64;6],modulation_ratios:Vec<f64>,
     ranges:Vec<(usize,usize)>,max_working_bytes:usize,max_terms:usize,
-    drift:Option<(Vec<f64>,f64,bool)>,ranging:Option<([f64;6],[f64;6],f64)>,locking:Option<[u8;6]>)
+    drift:Option<(Vec<f64>,f64,bool)>,ranging:Option<([f64;6],[f64;6],f64)>,locking:Option<[u8;6]>,filter:Option<(Vec<f64>,Vec<f64>)>)
     ->PyResult<Bound<'py,PyBytes>>{
-    let response=eta(&clock_gains,&optical_ratios,&modulation_ratios,drift,ranging,locking)?;
+    let response=eta(&clock_gains,&optical_ratios,&modulation_ratios,drift,ranging,locking,filter)?;
     pack_bytes(py,times,delays,rates,start_s,cadence_s,generation,aet,segment_samples,
         overlap_samples,segment_count,window,detrend_mean,bins,frequencies,rank,measure,
         response,selection(&ranges)?,max_working_bytes,max_terms)
@@ -99,22 +100,22 @@ pub fn split_carrier_covariance<'py>(py:Python<'py>,times:Vec<f64>,delays:Vec<[f
 #[pyfunction]
 #[pyo3(signature=(times,delays,rates,start_s,cadence_s,generation,aet,segment_samples,overlap_samples,
     segment_count,window,detrend_mean,bins,frequencies,rank,measure,clock_gains,optical_ratios,
-    modulation_ratios,bandwidth,workers,max_working_bytes,max_terms,drift=None,ranging=None,locking=None))]
+    modulation_ratios,bandwidth,workers,max_working_bytes,max_terms,drift=None,ranging=None,locking=None,filter=None))]
 pub fn covariance_band<'py>(py:Python<'py>,times:Vec<f64>,delays:Vec<[f64;6]>,
     rates:Vec<[f64;6]>,start_s:f64,cadence_s:f64,generation:usize,aet:bool,
     segment_samples:usize,overlap_samples:usize,segment_count:usize,window:&str,
     detrend_mean:bool,bins:Vec<usize>,frequencies:Vec<f64>,rank:usize,measure:&[u8],
     clock_gains:Vec<f64>,optical_ratios:Vec<f64>,modulation_ratios:Vec<f64>,
     bandwidth:usize,workers:usize,max_working_bytes:usize,max_terms:usize,
-    drift:Option<(Vec<f64>,f64,bool)>,ranging:Option<([f64;6],[f64;6],f64)>,locking:Option<[u8;6]>)->PyResult<Bound<'py,PyBytes>>{
+    drift:Option<(Vec<f64>,f64,bool)>,ranging:Option<([f64;6],[f64;6],f64)>,locking:Option<[u8;6]>,filter:Option<(Vec<f64>,Vec<f64>)>)->PyResult<Bound<'py,PyBytes>>{
     let response=if clock_gains.is_empty(){
-        if !optical_ratios.is_empty() || !modulation_ratios.is_empty() || drift.is_some() || ranging.is_some() || locking.is_some(){
+        if !optical_ratios.is_empty() || !modulation_ratios.is_empty() || drift.is_some() || ranging.is_some() || locking.is_some() || filter.is_some(){
             return Err(PyValueError::new_err("carrier calibration requires clock gains"));
         }
         LinkResponse::secondary()
     }else{
         let optical=optical_ratios.as_slice().try_into().map_err(|_|PyValueError::new_err("expected 6 optical ratios"))?;
-        eta(&clock_gains,optical,&modulation_ratios,drift,ranging,locking)?
+        eta(&clock_gains,optical,&modulation_ratios,drift,ranging,locking,filter)?
     };
     pack_bytes(py,times,delays,rates,start_s,cadence_s,generation,aet,segment_samples,
         overlap_samples,segment_count,window,detrend_mean,bins,frequencies,rank,measure,
@@ -163,7 +164,7 @@ pub fn band_gaussian_nll(py:Python<'_>,data:&[u8],factor:&[u8],segments:usize,wi
 }
 
 fn eta(gains:&[f64],optical:&[f64;6],modulation:&[f64],drift:Option<(Vec<f64>,f64,bool)>,
-    ranging:Option<([f64;6],[f64;6],f64)>,locking:Option<[u8;6]>)->PyResult<LinkResponse>{
+    ranging:Option<([f64;6],[f64;6],f64)>,locking:Option<[u8;6]>,filter:Option<(Vec<f64>,Vec<f64>)>)->PyResult<LinkResponse>{
     let shape=||PyValueError::new_err("expected 18 gains, or 30 gains with 6 modulation ratios");
     let failed=|e|PyValueError::new_err(format!("native split carrier response: {e:?}"));
     let mut response=if modulation.is_empty(){
@@ -189,9 +190,15 @@ fn eta(gains:&[f64],optical:&[f64;6],modulation:&[f64],drift:Option<(Vec<f64>,f6
         response=split_carrier::with_locking(response,gains,optical,&locks,
             drift.as_ref().map(|d|(d.0.as_slice(),d.1))).map_err(failed)?;
     }
-    let Some((bias_s,rate,reference_s))=ranging else{return Ok(response);};
+    // A filter needs received light apart from processing delays, even exact.
+    let exact=filter.as_ref().map(|_|([0.;6],[0.;6],0.));
+    let Some((bias_s,rate,reference_s))=ranging.or(exact) else{return Ok(response);};
     let modulation=if modulation.is_empty(){None}else{Some(modulation.try_into().map_err(|_|shape())?)};
-    split_carrier::with_ranging_error(response,gains,optical,modulation,&bias_s,&rate,reference_s).map_err(failed)
+    split_carrier::with_ranging_error(response,gains,optical,modulation,&bias_s,&rate,reference_s)
+        .and_then(|r|match &filter{
+            Some((taps,lags_s))=>split_carrier::with_filter(r,taps,lags_s),
+            None=>Ok(r),
+        }).map_err(failed)
 }
 
 fn pack_bytes<'py>(py:Python<'py>,times:Vec<f64>,delays:Vec<[f64;6]>,

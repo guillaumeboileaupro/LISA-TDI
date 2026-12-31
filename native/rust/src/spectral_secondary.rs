@@ -2,7 +2,7 @@
 //! Direct finite-window covariance from continuous secondary-noise modes.
 //! The positive-frequency independent primitive weights are one-sided
 //! integrated variances, not FFT coefficients nor PSD densities.
-use crate::{Error,retarded::{DelayTable,LinkResponse,visit_link_terms}};
+use crate::{Error,retarded::{DelayTable,Filter,LinkResponse,visit_link_terms}};
 pub use gw_rust::stationary_fourier::Geometry;
 use gw_rust::stationary_fourier::{Limits,multichannel_coefficients};
 use std::f64::consts::TAU;
@@ -75,6 +75,7 @@ struct SideSpec<'a>{
     first_sample:usize,
     sample_count:usize,
     entries:usize,
+    filtered:bool,
     harmonic:usize,
     shared:usize,
     projection:usize,
@@ -98,17 +99,18 @@ impl<'a> SideSpec<'a>{
         let basis=mul(d.rows_per_segment,g.segment_samples)?;
         let shared=sum(&[basis,virtuals,coeff])?;
         let projection=mul(coeff,g.segment_samples)?;
-        Ok(Self{drivers,geometry,first_sample,sample_count,entries,harmonic,shared,projection,
+        Ok(Self{drivers,geometry,first_sample,sample_count,entries,filtered:response.filter.is_some(),harmonic,shared,projection,
                 rows:mul(3,d.rows)?,q:d.rows_per_segment})
     }
     fn bytes(&self)->Result<usize,Error>{
         // Impulse scratch is freed before the harmonic buffers are used, but
         // is charged with them.
-        sum(&[mul(self.entries,std::mem::size_of::<Term>())?,mul(add(self.harmonic,self.shared)?,8)?,
+        let stretch=if self.filtered{8}else{0};
+        sum(&[mul(self.entries,std::mem::size_of::<Term>()+stretch)?,mul(add(self.harmonic,self.shared)?,8)?,
             impulse_bytes(&self.geometry,self.q)?])
     }
     fn per_mode(&self)->Result<usize,Error>{
-        sum(&[mul(self.entries,4)?,mul(self.harmonic,7)?,self.projection])
+        sum(&[mul(self.entries,if self.filtered{40}else{4})?,mul(self.harmonic,7)?,self.projection])
     }
     fn index(&self,r:usize,a:usize,part:usize)->usize{
         let seg=r/(3*self.q);let o=(r/self.q)%3;let k=r%self.q;
@@ -119,12 +121,15 @@ struct Side<'a,'b>{
     spec:&'a SideSpec<'b>,
     cadence_s:f64,
     paths:Vec<Term>,
+    /// Doppler factor of each path at the filter input; empty without filter.
+    stretch:Vec<f64>,
+    filter:Option<&'a Filter>,
     response:Vec<f64>,
     fourier:Vec<f64>,
 }
 impl<'a,'b> Side<'a,'b>{
     fn new(spec:&'a SideSpec<'b>,delays:&DelayTable<'_>,start_s:f64,cadence_s:f64,
-           generation:usize,link:&LinkResponse)->Result<Self,Error>{
+           generation:usize,link:&'a LinkResponse)->Result<Self,Error>{
         let n=spec.drivers;
         let time=|i:usize|start_s+cadence_s*(spec.first_sample+i) as f64;
         if !time(0).is_finite() ||
@@ -132,32 +137,51 @@ impl<'a,'b> Side<'a,'b>{
             return Err(Error::InvalidInput);
         }
         let mut visited=0;
+        let mut stretches=Vec::new();
+        if spec.filtered{stretches.try_reserve_exact(spec.entries).map_err(|_|Error::Allocation)?;}
         let mut paths=Vec::new();paths.try_reserve_exact(spec.entries).map_err(|_|Error::Allocation)?;
         visit_link_terms(delays,link,start_s,cadence_s,generation,spec.first_sample,spec.sample_count,
-            |i,o,a,offset,weight|{
-                if !offset.is_finite() || !weight.is_finite(){return Err(Error::NonFinite);}
+            |i,o,a,offset,weight,stretch|{
+                if !offset.is_finite() || !weight.is_finite() || !stretch.is_finite(){return Err(Error::NonFinite);}
                 visited+=1;
                 let index=(i*3*n+o*n+a)*2;
                 // Readouts, clock correction and drift often act on the same
                 // primitive at one epoch: keep a single summed weight.
-                let same=paths.iter_mut().rev().take_while(|t:&&mut Term|t.offset_s==offset)
-                    .find(|t|t.index==index);
+                let mut same=None;
+                for k in (0..paths.len()).rev(){
+                    let t:&Term=&paths[k];
+                    if t.offset_s!=offset || (spec.filtered && stretches[k]!=stretch){break;}
+                    if t.index==index{same=Some(k);break;}
+                }
                 match same{
-                    Some(t)=>t.weight+=weight,
-                    None=>paths.push(Term{index,offset_s:offset,weight}),
+                    Some(k)=>paths[k].weight+=weight,
+                    None=>{
+                        paths.push(Term{index,offset_s:offset,weight});
+                        if spec.filtered{stretches.push(stretch);}
+                    }
                 }
                 Ok(())
             })?;
         if visited!=spec.entries{return Err(Error::InvalidInput);}
-        Ok(Self{spec,cadence_s,paths,response:zeros(spec.harmonic)?,fourier:fourier_rows(&spec.geometry,spec.q)?})
+        Ok(Self{spec,cadence_s,paths,stretch:stretches,filter:link.filter.as_deref(),response:zeros(spec.harmonic)?,fourier:fourier_rows(&spec.geometry,spec.q)?})
     }
     fn project(&mut self,f:f64,aet:bool)->Result<Vec<f64>,Error>{
         let n=self.spec.drivers;
         self.response.fill(0.);
         // Consecutive terms mostly share one retarded epoch.
         let mut last=(f64::NAN,(0.,0.));
-        for t in &self.paths{
-            if t.offset_s!=last.0{
+        let gain=self.filter.map(|h|h.at(f));
+        let mut stretch=1.;
+        for (k,t) in self.paths.iter().enumerate(){
+            if let Some(gain)=&gain{
+                if t.offset_s!=last.0 || self.stretch[k]!=stretch{
+                    stretch=self.stretch[k];
+                    let phase=-TAU*f*t.offset_s;
+                    if !phase.is_finite(){return Err(Error::NonFinite);}
+                    let ((s,c),(re,im))=(sin_cos(phase),gain.stretched(stretch)?);
+                    last=(t.offset_s,(s*re+c*im,c*re-s*im));
+                }
+            }else if t.offset_s!=last.0{
                 let phase=-TAU*f*t.offset_s;
                 if !phase.is_finite(){return Err(Error::NonFinite);}
                 last=(t.offset_s,sin_cos(phase));

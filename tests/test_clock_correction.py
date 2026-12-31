@@ -78,7 +78,13 @@ def nested(f,t,generation,rate,cal):
 
     sideband=lambda a,t:carrier(a,t)+m[a]*(x(f"clock_{a[0]}",t)+x(f"modulation_{a}",t))
 
+    lags=cal.filtering.lags_s if cal.filtering else (0.,)
+    taps=cal.filtering.coefficients if cal.filtering else (1.,)
+
     def beat(kind,a,t):
+        return sum(h*unfiltered(kind,a,t-lag) for h,lag in zip(taps,lags))
+
+    def unfiltered(kind,a,t):
         beam=sideband if kind.endswith("sb") else carrier
         if kind.startswith("sci"):
             y=receive(lambda u:beam(a[::-1],u),a,t)
