@@ -13,7 +13,8 @@ import time
 
 import numpy as np
 from lisa_tdi.channel_basis import xyz_to_aet_matrix
-from lisa_tdi.sky_map import FRAMES, directional_response, healpix_directions
+from lisa_tdi.native_sky import sky_map_response_native
+from lisa_tdi.sky_map import FRAMES, HealpixMap, directional_response, healpix_directions, sky_map_response
 from lisa_tdi.sky_response import gauss_legendre_sky
 from directional_response_pilot import model_from_directory
 
@@ -58,6 +59,26 @@ def multipoles(model,day,n,weights):
     return np.einsum("ld,d,fdij->flij",y,weights,power,optimize=True),degree
 
 
+def native_check(model):
+    """All harmonics at nside 16 through the native kernel, against Python."""
+    n = healpix_directions(16,"RING")
+    maps = [HealpixMap(y/(4*np.pi),"RING",FRAME) for y in harmonics(n)[0]]
+    options = dict(geometry=model,generation=2)
+    seconds,results = {},[]
+    for workers in (1,4):
+        begun = time.perf_counter()
+        results.append(sky_map_response_native([0.],FREQUENCIES_HZ,maps,workers=workers,**options))
+        seconds[f"native_{workers}_workers"] = time.perf_counter()-begun
+    np.testing.assert_array_equal(*results)
+    begun = time.perf_counter()
+    reference = np.array([sky_map_response([0.],FREQUENCIES_HZ,m,**options) for m in maps])
+    seconds["python"] = time.perf_counter()-begun
+    scale = abs(reference[0]).max(axis=(-2,-1))
+    error = float(np.max(abs(results[0]-reference)/scale[None,...,None,None]))
+    assert error < 2e-9
+    return dict(maps=len(maps),relative_difference=error,seconds=seconds)
+
+
 def run(directory):
     started = time.perf_counter()
     model = model_from_directory(directory)
@@ -94,7 +115,7 @@ def run(directory):
     return dict(model="time-local TDI-2 AET response to spherical harmonics, ESA CReMA 2.0",
         limitations="leading-order response, pixel centres without window, synthetic harmonics",
         frame=FRAME,frequencies_hz=FREQUENCIES_HZ.tolist(),max_degree=DEGREES,
-        worst_multipole_error=worst,worst_isotropic_auto_error=autos,epochs=epochs,
+        worst_multipole_error=worst,worst_isotropic_auto_error=autos,native=native_check(model),epochs=epochs,
         elapsed_s=time.perf_counter()-started,peak_rss_kib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
 
 

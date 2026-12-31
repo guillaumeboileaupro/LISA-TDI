@@ -233,6 +233,12 @@ frequency A and E respond only to l = 0, 2 and 4. Odd degrees appear with
 frequency, mostly in the spectra between T and A or E: at 20 mHz the dipole term
 of AT is 0.58 of the square root of the isotropic AA and TT powers.
 
+`lisa_tdi.native_sky.sky_map_response_native` is the Rust form, for several maps
+at once. It agrees with the Python reference within 1.4e-13 on the 49 harmonics
+at nside 16 and gives the same bits with one and four workers. On the pilot host
+these 49 maps take 0.13 s with one worker and 0.06 s with four; the reference,
+which handles one map per call, takes 5.9 s. This is a single run.
+
 Limits: leading-order response without velocity-dependent terms, time-local, and
 no pixel window. Harmonics are synthetic; no source population is used. The
 comparison with an independent simulator covers two directions only
