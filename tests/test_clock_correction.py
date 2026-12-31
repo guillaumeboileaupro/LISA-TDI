@@ -48,9 +48,20 @@ def nested(f,t,generation,rate,cal):
     def x(name,t):
         out=np.zeros((len(t),57),complex);out[:,P.index(name)]=np.exp(2j*np.pi*f*t);return out
 
-    def delay(fn,mosa,t):
+    r=cal.ranging
+    bias=np.array(r.biases_s if r else (0.,)*6);slope=np.array(r.rates if r else (0.,)*6)
+    start=r.reference_s if r else 0.
+
+    def receive(fn,mosa,t):
         l=LINKS.index(mosa[::-1])
         return (1-rate[l])*fn(t-(TAU[l]+rate[l]*t))
+
+    def measured(l,t):
+        return TAU[l]+rate[l]*t+bias[l]+slope[l]*(t-start)
+
+    def delay(fn,mosa,t):
+        l=LINKS.index(mosa[::-1])
+        return (1-rate[l]-slope[l])*fn(t-measured(l,t))
 
     carrier=lambda a,t:x(f"laser_{a}",t)
     sideband=lambda a,t:x(f"laser_{a}",t)+m[a]*(x(f"clock_{a[0]}",t)+x(f"modulation_{a}",t))
@@ -58,7 +69,7 @@ def nested(f,t,generation,rate,cal):
     def beat(kind,a,t):
         beam=sideband if kind.endswith("sb") else carrier
         if kind.startswith("sci"):
-            y=delay(lambda u:beam(a[::-1],u),a,t)
+            y=receive(lambda u:beam(a[::-1],u),a,t)
         else:
             y=beam(adjacent(a),t)+x(f"backlink_{a}",t)
         y=y-beam(a,t)+x(f"oms_{kind}_{a}",t)-gain(f"{kind}_{a}",t)*x(f"clock_{a[0]}",t)
@@ -102,7 +113,7 @@ def nested(f,t,generation,rate,cal):
             l=LINKS.index(b[::-1])
             if n:
                 remaining=remaining+receiver(b,u)
-            u=u-(TAU[l]+rate[l]*u)
+            u=u-measured(l,u)
             remaining=remaining+sender(b,u)
         y=eta(a,t)-remaining*difference(a,t)
         return y if len(path)==2 else y+delay(lambda u:beam(path[1:],u),a,t)

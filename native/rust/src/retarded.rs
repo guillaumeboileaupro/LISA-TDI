@@ -235,6 +235,22 @@ pub struct LinkResponse{
     pub delayed:[Vec<(usize,f64)>;6],
     pub telescope:Option<Box<Telescope>>,
     pub drift:Option<Box<Drift>>,
+    pub ranging:Option<Box<Ranging>>,
+}
+
+/// Error of the delays used by the processing, per directed link: measured
+/// minus true light time, bias + rate (t - reference_s) at reception time t.
+/// Beam paths, processing-delayed terms and their Jacobians then follow the
+/// measured delays. received and received_difference hold the light that
+/// really crossed the link, for the link measurement and the telescoped
+/// difference: they keep the true light time and Jacobian.
+#[derive(Clone,Debug,PartialEq)]
+pub struct Ranging{
+    pub reference_s:f64,
+    pub bias_s:[f64;6],
+    pub rate:[f64;6],
+    pub received:[Vec<(usize,f64)>;6],
+    pub received_difference:[Vec<(usize,f64)>;6],
 }
 
 /// Linear drift of a telescoped response, per second from reference_s on the
@@ -267,19 +283,23 @@ pub struct Telescope{
 impl LinkResponse{
     fn links()->Self{
         Self{drivers:6,local:std::array::from_fn(|l|vec![(l,1.)]),
-             delayed:std::array::from_fn(|_|Vec::new()),telescope:None,drift:None}
+             delayed:std::array::from_fn(|_|Vec::new()),telescope:None,drift:None,ranging:None}
     }
     /// Reduced six OMS plus six TM drivers.
     pub fn secondary()->Self{
         Self{drivers:12,local:std::array::from_fn(|l|vec![(l,1.),(6+l,1.)]),
-             delayed:std::array::from_fn(|l|vec![(6+REVERSE[l],1.)]),telescope:None,drift:None}
+             delayed:std::array::from_fn(|l|vec![(6+REVERSE[l],1.)]),telescope:None,drift:None,ranging:None}
     }
     pub(crate) fn validate(&self)->Result<(),Error>{
         let telescopes=||self.telescope.iter().map(|t|&**t).chain(self.drift.iter().map(|d|&d.telescope));
         if self.drivers==0 || (self.drift.is_some() && self.telescope.is_none())
             || self.drift.iter().any(|d|!d.reference_s.is_finite())
+            || self.ranging.iter().any(|r|!r.reference_s.is_finite()
+                || r.bias_s.iter().chain(&r.rate).any(|v|!v.is_finite())
+                || (self.telescope.is_none() && r.received_difference.iter().any(|v|!v.is_empty())))
             || self.local.iter().chain(&self.delayed)
                 .chain(self.drift.iter().flat_map(|d|d.local.iter().chain(&d.delayed)))
+                .chain(self.ranging.iter().flat_map(|r|r.received.iter().chain(&r.received_difference)))
                 .chain(telescopes().flat_map(|t|t.local.iter().chain(&t.delayed)))
                 .flatten().any(|&(a,c)|a>=self.drivers || !c.is_finite())
             || telescopes().flat_map(|t|&t.coupling).any(|c|!c.0.is_finite()||!c.1.is_finite()){
@@ -292,7 +312,8 @@ impl LinkResponse{
         let count=|l:usize|self.local[l].len()+self.delayed[l].len()
             +self.telescope.as_ref().map_or(0,|t|t.local[l].len()+t.delayed[l].len())
             +self.drift.as_ref().map_or(0,|d|d.local[l].len()+d.delayed[l].len()
-                +d.telescope.local[l].len()+d.telescope.delayed[l].len());
+                +d.telescope.local[l].len()+d.telescope.delayed[l].len())
+            +self.ranging.as_ref().map_or(0,|r|r.received[l].len()+r.received_difference[l].len());
         Ok(paths(generation)?.iter().flatten().flat_map(|b|b.iter().take(4*generation))
             .map(|&l|count(l)).sum())
     }
@@ -309,6 +330,14 @@ fn visit_terms(delays:&DelayTable<'_>,grid:SampleGrid,first_sample:usize,count:u
     ->Result<(),Error>{
     let paths=paths(grid.generation)?;
     let len=4*grid.generation;
+    // Delay known to the processing, and the true one.
+    let measured=|link:usize,time:f64|->Result<((f64,f64),(f64,f64)),Error>{
+        let (tau,rate)=delays.at(link,time)?;
+        let Some(r)=&inputs.ranging else{return Ok(((tau,rate),(tau,rate)));};
+        let used=(tau+(r.bias_s[link]+r.rate[link]*(time-r.reference_s)),rate+r.rate[link]);
+        if !(used.0>0. && used.0.is_finite() && used.1<1.){return Err(Error::InvalidInput);}
+        Ok((used,(tau,rate)))
+    };
     for i in 0..count{
         let t=grid.start_s+grid.cadence_s*first_sample.checked_add(i).ok_or(Error::Allocation)? as f64;
         for (channel,beams) in paths.iter().enumerate(){
@@ -325,7 +354,7 @@ fn visit_terms(delays:&DelayTable<'_>,grid:SampleGrid,first_sample:usize,count:u
                         let mut offset=0.;
                         epoch[0]=t-d.reference_s;
                         for p in 0..len{
-                            offset+=delays.at(beam[p],t-offset)?.0;
+                            offset+=measured(beam[p],t-offset)?.0.0;
                             epoch[p+1]=t-offset-d.reference_s;
                         }
                     }
@@ -349,8 +378,14 @@ fn visit_terms(delays:&DelayTable<'_>,grid:SampleGrid,first_sample:usize,count:u
                         for &(a,c) in &d.local[link]{emit(i,channel,a,offset,amplitude*elapsed*c)?;}
                         for &(a,c) in &d.telescope.local[link]{emit(i,channel,a,offset,-amplitude*ahead[p]*elapsed*c)?;}
                     }
-                    if p+1<len || !inputs.delayed[link].is_empty() || inputs.telescope.is_some(){
-                        let (tau,rate)=delays.at(link,t-offset)?;
+                    if p+1<len || !inputs.delayed[link].is_empty() || inputs.telescope.is_some() || inputs.ranging.is_some(){
+                        let ((tau,rate),(true_tau,true_rate))=measured(link,t-offset)?;
+                        if let Some(r)=&inputs.ranging{
+                            let (offset,jac)=(offset+true_tau,jac*(1.-true_rate));
+                            let amplitude=if grid.observable==Observable::FractionalFrequency{sign*jac}else{sign};
+                            for &(a,c) in &r.received[link]{emit(i,channel,a,offset,amplitude*c)?;}
+                            for &(a,c) in &r.received_difference[link]{emit(i,channel,a,offset,-amplitude*ahead[p]*c)?;}
+                        }
                         offset+=tau;jac*=1.-rate;
                         if !offset.is_finite() || !jac.is_finite(){return Err(Error::NonFinite);}
                         let amplitude=if grid.observable==Observable::FractionalFrequency{sign*jac}else{sign};

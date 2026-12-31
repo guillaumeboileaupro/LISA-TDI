@@ -142,7 +142,7 @@ def direct_fourier(o):
     for segment,ch,k,part in o.row_labels:
         v = w*np.exp(-2j*np.pi*k*np.arange(n)/n)
         v = v.real if part=="real" else v.imag
-        a = np.zeros((SAMPLES,3))
+        a = np.zeros((o.geometry.used_samples,3))
         start = segment*(n-o.geometry.sampling.overlap_samples)
         a[start:start+n,o.channels.index(ch)] = v-v.mean()
         rows.append(a.ravel())

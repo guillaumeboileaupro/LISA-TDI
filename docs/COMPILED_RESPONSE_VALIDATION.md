@@ -429,7 +429,7 @@ carrier readout back at the beatnote-to-modulation frequency ratio.
 
 CI passed on [PR #28](https://github.com/guillaumeboileaupro/LISA-TDI/pull/28): [normal](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52774168822) and [ESA](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52774168917).
 Beatnotes in this section are synthetic and constant; the next section adds
-their drift. Ranging is perfect, and modulation noise uses the LISA
+their drift. Ranging is perfect here, and modulation noise uses the LISA
 Instrument 2.3.0 defaults, not a mission calibration.
 
 #### Linear beatnote drift (TDI-04.1f.2b)
@@ -638,3 +638,37 @@ rejection of bandwidth 2 seen in the one-day moving-arm trial is reproduced.
 Arm motion and beatnote drift over the day are not included. Errors near 5e-8
 are the rounding floor of this calculation.
 [Measurements](results/day-band-width-crema.json).
+
+#### Ranging errors (TDI-04.1f.2b)
+
+`RangingError` gives the processing wrong delays: bias + rate (t - reference_s)
+for each directed link. The received light, in the SCI carrier and sideband,
+keeps the true delay and Doppler factor. Every delay applied afterwards, in xi,
+eta, TDI and the clock correction, uses the measured one. The laser phase then
+no longer cancels, and the residual grows linearly with the error.
+
+| Local qualification | Result |
+|---|---:|
+| Full complex CSD against nested equations, TDI-1/2, XYZ/AET, constant and drifting beatnotes | 5.2e-15 |
+| Covariances without ranging error, against the previous kernel | bit-identical |
+| Laser covariance on CReMA against uncombined equations, biases of 3 to 15 km | 1.1e-8 |
+| Same, biases of 3 to 15 m (binary64 rounding of the laser cancellation) | 1.5e-5 |
+
+`scripts/ranging_error_pilot.py` measures the residual on four CReMA epochs,
+for one 400 s segment and seven bins from 5 to 60 mHz. Lasers run freely at
+30 Hz/sqrt(Hz). Biases are independent between the six links, with equal rms.
+
+| Quantity, relative to the other noise variance | Result |
+|---|---:|
+| Laser residual, perfect ranging | at most 6.4e-8 |
+| Laser residual, 1 m rms | 1.4e-4 to 2.1e-4 |
+| Bias rms that leaves 1% | 6.9 to 7.0 m |
+| Clock residual, biases of 3 to 15 m | below 1e-11 |
+
+The residual scales with the squared bias, so 10 m rms leaves about 2%. It is
+nearly the same in A, E and T.
+
+Limits: levels are illustrative and errors are deterministic. Random ranging
+noise multiplies the laser noise and is not modelled; neither are locking,
+which correlates the lasers, and onboard filtering.
+[Measurements](results/ranging-error-crema.json).
