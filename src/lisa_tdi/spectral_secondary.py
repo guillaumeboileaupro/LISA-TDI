@@ -125,12 +125,20 @@ class OnboardFilter:
     y(t) = sum over k of coefficients[k] x(t - k interval_s + advance_s).
     advance_s is the group delay already removed from the time stamps: half
     the length, (n-1)/2 interval_s, centres a symmetric filter, and 0 leaves
-    its delay in the data. The same filter acts on all beatnotes. Only its
-    in-band response is modelled: decimation and aliasing are not.
+    its delay in the data. The same filter acts on all beatnotes.
+
+    Sampling at telemetry_hz folds noise from other bands. alias = k selects
+    the band k telemetry_hz + f, seen at f after sampling: the measure must
+    then hold the onboard noise at |k telemetry_hz + f|. Bands are independent,
+    so their covariances add. alias = 0 is the band itself. Time zero of the
+    delay table must lie on the telemetry grid, and TDI interpolation between
+    telemetry samples is taken as ideal.
     """
     coefficients: tuple[float, ...]
     interval_s: float
     advance_s: float = 0.
+    telemetry_hz: float | None = None
+    alias: int = 0
 
     def __post_init__(self):
         h=np.asarray(self.coefficients)
@@ -138,16 +146,24 @@ class OnboardFilter:
             raise ValueError("expected 1 to 65536 finite real filter coefficients")
         if not (np.isfinite(self.interval_s) and self.interval_s>0. and np.isfinite(self.advance_s)):
             raise ValueError("positive filter interval and finite advance required")
+        rate=self.telemetry_hz
+        if type(self.alias) is not int or (self.alias and rate is None) or (
+                rate is not None and not (np.isfinite(rate) and rate>0.)):
+            raise ValueError("integer alias and positive telemetry rate required")
         object.__setattr__(self,"coefficients",tuple(float(v) for v in h))
         object.__setattr__(self,"interval_s",float(self.interval_s))
         object.__setattr__(self,"advance_s",float(self.advance_s))
+
+    @property
+    def shift_hz(self):
+        return float(self.alias*self.telemetry_hz) if self.alias else 0.
 
     @property
     def lags_s(self):
         return tuple(k*self.interval_s-self.advance_s for k in range(len(self.coefficients)))
 
     def gain(self,frequencies_hz):
-        """Complex response to exp(2 pi i f t)."""
+        """Complex response to exp(2 pi i f t), f being the onboard frequency."""
         x=np.multiply.outer(np.asarray(frequencies_hz,dtype=float),self.lags_s)
         return np.exp(-2j*np.pi*x)@np.array(self.coefficients)
 
@@ -676,6 +692,8 @@ def _spectral_secondary(observation,delays,frequencies_hz,integrated_weights,*,
             h=calibration.filtering
             digest.update(b"onboard-fir-filter-v1")
             digest.update(struct.pack(f"<Q{len(h.coefficients)+2}d",len(h.coefficients),*h.coefficients,h.interval_s,h.advance_s))
+            if h.shift_hz:
+                digest.update(b"telemetry-alias-v1"+struct.pack("<d",h.shift_hz))
     args=(delays.times_s.tolist(),delays.light_times_s.tolist(),delays.light_time_rates.tolist(),
         start,cadence,generation,observation.channels==("A","E","T"),s.segment_samples,
         s.overlap_samples,s.segment_count,s.window,s.detrend_mean,list(g.bins),f.tolist())
@@ -687,7 +705,7 @@ def _spectral_secondary(observation,delays,frequencies_hz,integrated_weights,*,
         locking=[_LOCKS[b] for b in locking.beams]
     filtering=getattr(calibration,"filtering",None)
     if filtering is not None:
-        filtering=(list(filtering.coefficients),list(filtering.lags_s))
+        filtering=(list(filtering.coefficients),list(filtering.lags_s),filtering.shift_hz)
     identity=(observation,model_id,spectral_measure_id,channels,len(f),
               frequency_hash,weight_hash,digest.hexdigest())
     if band is not None:

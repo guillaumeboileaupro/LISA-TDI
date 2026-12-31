@@ -76,6 +76,43 @@ class OnboardFilterTests(unittest.TestCase):
         scaled=run(o,self.f,w*abs(h.gain(self.f)[:,None])**2,cal,rate=static).covariance
         self.assertLess(error(got,scaled),1e-12)
 
+    def test_folded_noise_against_nested_equations(self):
+        rng=np.random.default_rng(54)
+        base=SidebandCalibration(rng.uniform(-.3,.3,30),rng.uniform(.8,1.2,6),rng.uniform(.2,.5,6))
+        factor=(rng.standard_normal((11,57,58))+1j*rng.standard_normal((11,57,58)))*1e-20
+        csd=factor@factor.conj().transpose(0,2,1)
+        seen=set()
+        for alias,channels,options in ((1,XYZ,{}),(-1,AET,{}),(-2,AET,dict(locking=LaserLocking.standard("N4-23"),
+                ranging=RangingError(rng.uniform(-.5,.5,6),rng.uniform(-1e-3,1e-3,6),41.)))):
+            # Folded bands: 0.25 Hz telemetry of the 4 s fixture grid.
+            c=replace(base,filtering=OnboardFilter((.5,-.3,.9,.2),1.7,2.3,.25,alias),**options)
+            o=observation(channels)
+            h=modes(o,self.f,2,c)
+            ref=np.einsum("fia,fab,fjb->ij",h,csd,h.conj()).real
+            got=run(o,self.f,factor,c)
+            e=error(got.covariance,ref)
+            self.assertLess(e,3e-12)
+            seen.add(got.response_sha256)
+            print(f"folded band {alias:+d}, TDI-2 {channels}: full-CSD error={e:.3e}")
+        self.assertEqual(len(seen),3)
+
+    def test_folding_rule_on_samples(self):
+        # Sample received light at 4 Hz, then interpolate between samples:
+        # the folded signal advances at f, its light time phase at f + 4 Hz.
+        rate=4.;tau=lambda t:8.3+1e-8*t
+        n=np.arange(-400,401);t=n/rate
+        inside=np.array([-7.137,-.061,3.3333,11.02])
+        for f,alias in ((.03,1),(.071,-1),(.05,-2)):
+            nu=f+alias*rate
+            light=lambda u:np.exp(2j*np.pi*nu*(u-tau(u)))
+            got=[]
+            for u in inside:
+                x=rate*u-n
+                w=np.sinc(x)*np.i0(12*np.sqrt(np.clip(1-(x/300)**2,0,None)))/np.i0(12.)*(abs(x)<300)
+                got.append(w@light(t))
+            want=np.exp(-2j*np.pi*alias*rate*inside)*light(inside)
+            self.assertLess(np.max(abs(got-want)),1e-6)
+
     def test_carriers_and_invalid_input(self):
         rng=np.random.default_rng(53)
         h=OnboardFilter((.5,-.3,.9),1.7,.4)
@@ -87,6 +124,8 @@ class OnboardFilterTests(unittest.TestCase):
         self.assertLess(error(run(o,self.f,w,carrier,channels=SPLIT_CARRIER_CHANNELS).covariance,ref),3e-12)
         for bad in (((),1.),((np.nan,),1.),((1.,),0.),((1.,),1.,np.inf),(((1.,),),1.)):
             with self.assertRaises(ValueError):OnboardFilter(*bad)
+        for bad in ((None,1),(4.,.5),(0.,0),(np.inf,1)):
+            with self.assertRaises(ValueError):OnboardFilter((1.,),1.,0.,*bad)
         with self.assertRaises(ValueError):replace(cal,filtering=(1.,))
         with self.assertRaises(ValueError):replace(cal,drift=BeatnoteDrift((0.,)*30,0.,True))
         # Too long for the arm rates: refused instead of inaccurate.

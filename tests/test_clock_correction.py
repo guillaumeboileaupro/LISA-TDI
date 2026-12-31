@@ -46,7 +46,7 @@ def nested(f,t,generation,rate,cal):
     m=dict(zip(MOSAS,cal.modulation_ratios))
 
     def x(name,t):
-        out=np.zeros((len(t),57),complex);out[:,P.index(name)]=np.exp(2j*np.pi*f*t);return out
+        out=np.zeros((len(t),57),complex);out[:,P.index(name)]=np.exp(2j*np.pi*(f+shift)*t);return out
 
     r=cal.ranging
     bias=np.array(r.biases_s if r else (0.,)*6);slope=np.array(r.rates if r else (0.,)*6)
@@ -80,9 +80,13 @@ def nested(f,t,generation,rate,cal):
 
     lags=cal.filtering.lags_s if cal.filtering else (0.,)
     taps=cal.filtering.coefficients if cal.filtering else (1.,)
+    shift=cal.filtering.shift_hz if cal.filtering else 0.
 
     def beat(kind,a,t):
-        return sum(h*unfiltered(kind,a,t-lag) for h,lag in zip(taps,lags))
+        # Sampling at multiples of 1/shift removes exp(2 pi i shift t); the
+        # processing then interpolates the folded, slow signal.
+        y=sum(h*unfiltered(kind,a,t-lag) for h,lag in zip(taps,lags))
+        return y*np.exp(-2j*np.pi*shift*t)[:,None] if shift else y
 
     def unfiltered(kind,a,t):
         beam=sideband if kind.endswith("sb") else carrier

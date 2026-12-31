@@ -6,8 +6,8 @@ received light crosses the filter at a Doppler-shifted frequency and local
 light does not, so laser noise no longer cancels exactly. Ranging is exact.
 Same noise model, orbits and segment as ranging_error_pilot.py.
 
-Only in-band effects are computed: decimation, and laser noise aliased from
-above the telemetry Nyquist frequency, are NOT included. Noise levels are
+Only in-band effects are computed here. Laser noise folded by the telemetry
+sampling is in aliasing_pilot.py. Noise levels are
 illustrative, NOT a mission calibration.
 """
 import argparse
@@ -54,13 +54,14 @@ def direct_laser_covariance(e,h):
     """Laser covariance summed tap by tap, each with its own light time.
 
     Unlike the kernel, this does not assume that delays vary linearly over
-    the filter length.
+    the filter length. A folded band has its true frequency on board, then
+    loses shift_hz at the telemetry sampling.
     """
     times = (FIRST+np.arange(SAMPLES))*CADENCE
     x = np.zeros((len(e.f),SAMPLES,3,6),complex)
 
-    def add(row,weight,epochs,terms):
-        phase = weight*np.exp(2j*np.pi*e.f[:,None]*epochs)
+    def add(row,weight,epochs,terms,sampled):
+        phase = weight*np.exp(2j*np.pi*(e.f[:,None]*epochs+h.shift_hz*(epochs-sampled)))
         for _,name,c in terms:
             if name.startswith("laser"):
                 x[:,:,row,P.index(name)] += c*phase
@@ -73,11 +74,11 @@ def direct_laser_covariance(e,h):
                 tau,rate = e.delays.at(LINKS[link],times-delay)
                 for tap,lag in zip(h.coefficients,h.lags_s):
                     here = times-delay-lag
-                    add(row,sign*jac*tap,here,[t for t in terms if not t[0]])
+                    add(row,sign*jac*tap,here,[t for t in terms if not t[0]],times-delay)
                     # Received light, then terms delayed by the processing.
                     late,slope = e.delays.at(LINKS[link],here)
-                    add(row,sign*jac*(1-slope)*tap,here-late,terms[:1])
-                    add(row,sign*jac*(1-rate)*tap,here-tau,[t for t in terms[1:] if t[0]])
+                    add(row,sign*jac*(1-slope)*tap,here-late,terms[:1],times-delay)
+                    add(row,sign*jac*(1-rate)*tap,here-tau,[t for t in terms[1:] if t[0]],times-delay-tau)
                 delay,jac = delay+tau,jac*(1-rate)
     x = np.einsum("ab,ftbc->ftac",BASIS,x).reshape(len(e.f),-1,6)
     x = np.einsum("it,fta->fia",direct_fourier(e.observation),x)
