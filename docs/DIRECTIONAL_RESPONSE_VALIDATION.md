@@ -241,6 +241,45 @@ which handles one map per call, takes 5.9 s. This is a single run.
 
 Limits: leading-order response without velocity-dependent terms, time-local, and
 no pixel window. Harmonics are synthetic; no source population is used. The
-comparison with an independent simulator covers two directions only
-(TDI-03.2b above); TDI-03.3a stays open for denser grids.
+dense comparison with an independent simulator is in the next section.
 [Measurements](results/sky-map-crema.json).
+
+## Dense comparison with an external simulator (TDI-03.3a)
+
+`scripts/external_map_pilot.py` compares the complex AET covariance of every
+direction with lisagwresponse 4.0.0 links combined by PyTDI 2.1.0. It covers 192
+HEALPix directions, 31 frequencies and six epochs over ten months, for TDI-1 and
+TDI-2: 71,424 comparisons. Sixteen frequencies span 0.1 to 100 mHz. Fifteen lie
+on 1, 2 and 3 times 1/(4 light times), or within 0.01% and 1% of them, where TDI-1
+or TDI-2 vanishes. Both sides use the same spacecraft positions and light times.
+
+PyTDI is linear in the link samples, so its output at one sample is read once per
+epoch as a matrix, and checked against a direct call.
+
+| Largest difference | Smooth grid | Transfer zeros |
+|---|---:|---:|
+| Any AET covariance element of one direction, over the strongest channel in that direction | 6.0e-10 | 2.8e-8 |
+| Any element, over the sky-averaged powers of its two channels | 2.8e-7 | 2.3e-8 |
+| Response to harmonics up to l = 6, over the strongest channel | 1.2e-10 | 1.2e-9 |
+| Absolute, (fractional frequency/strain)^2 | 3.1e-12 | 9.1e-13 |
+
+The two largest values have simple causes. The 2.8e-8 is at a TDI-2 null, where
+almost no signal remains. The 2.8e-7 is in TT below 1 mHz, where T is 3e4 to 3e5
+times weaker in power than A at 0.1 mHz; above 1 mHz, TT stays within 1.1e-8.
+
+Waves nearly parallel to a link, both ways, six links, three frequencies, six
+epochs. Differences are relative to the response of all links together:
+
+| Angle to the link (rad) | Largest difference | Cases undefined in the reference |
+|---:|---:|---:|
+| 0 | 1.5e-31 | 69 of 216 |
+| 1e-6 to 1e-2 | 1.4e-13 | 0 |
+| 0.1 | 1.6e-11 | 0 |
+
+For a wave exactly along a link the reference divides by zero in some cases. The
+local form has no such division and stays finite.
+
+Limits: shared orbits and light times, so orbit and time conventions are not
+tested here (TDI-03.2e). Both sides use the leading-order response, without
+velocity-dependent terms (TDI-03.2d). The workflow runs two of the six epochs.
+[Measurements](results/external-map-crema.json).
