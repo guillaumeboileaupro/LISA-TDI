@@ -66,18 +66,19 @@ class HermiteOrbit:
         return self._anchor[i]+p,v/self._scale[i][...,None]
 
 
-def read_esa_oem_states(path: Path, *, epoch_tcb: str, expected_sha256: str):
+def read_esa_oem_states(path: Path, *, epoch_tcb: str, expected_sha256: str,
+                        max_bytes: int = 8*1024*1024):
     """Read a checksum-pinned ESA OEM (km, km/s) in local TCB seconds.
 
     The third triplet (acceleration) is present in the CReMA files but is
     not needed by the specified degree-7 position/velocity Hermite model.
     The epoch is a TCB coordinate-time label, not a UTC conversion.
     """
-    # Bound input before parsing. The first pilot uses ~208 kB per spacecraft.
+    # Bound input before parsing: ~208 kB per spacecraft at three days, 25 MB hourly.
     with Path(path).open("rb") as stream:
-        raw = stream.read(8*1024*1024+1)
-    if len(raw)>8*1024*1024:
-        raise ValueError("OEM exceeds bounded-reader limit; select a smaller segment")
+        raw = stream.read(max_bytes+1)
+    if len(raw)>max_bytes:
+        raise ValueError("OEM exceeds bounded-reader limit; raise max_bytes explicitly")
     if hashlib.sha256(raw).hexdigest()!=expected_sha256:
         raise ValueError("OEM checksum mismatch")
     epoch = datetime.fromisoformat(epoch_tcb)

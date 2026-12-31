@@ -23,7 +23,9 @@ on:
       - "scripts/sky_map_pilot.py"
       - "scripts/external_map_pilot.py"
       - "scripts/velocity_response_pilot.py"
+      - "scripts/orbit_convention_pilot.py"
       - "src/lisa_tdi/velocity_response.py"
+      - "src/lisa_tdi/relativistic.py"
       - "native/rust/src/velocity.rs"
       - "src/lisa_tdi/sky_map.py"
       - "src/lisa_tdi/frequency_plan.py"
@@ -137,3 +139,16 @@ jobs:
         run: python scripts/external_map_pilot.py "$RUNNER_TEMP/esa-orbits" --days 0 183
       - name: Measure velocity corrections for a loud black-hole binary
         run: python -W ignore scripts/velocity_response_pilot.py "$RUNNER_TEMP/esa-orbits" --days 30 --nside 1
+      - name: Retrieve hourly and TDB ESA orbit files
+        run: |
+          set -euo pipefail
+          base="https://raw.githubusercontent.com/esa/lisa-orbit-files/bf87d559f67c5ac65a32418471a9a9d41012a166"
+          name="trajectory_out_mida-20deg_cw_sg-2nmss_may_launch"
+          mkdir -p "$RUNNER_TEMP"/{esa-tdb,esa-hourly,esa-simulator}
+          for sc in 1 2 3; do
+            curl --fail --location --max-time 60 --max-filesize 1048576 "$base/crema_2p0/tdb_time_scale/mida-20deg/${name}_lisa${sc}.oem" --output "$RUNNER_TEMP/esa-tdb/lisa${sc}.oem"
+            curl --fail --location --max-time 300 --max-filesize 33554432 "$base/crema_2p0/tcb_time_scale/mida-20deg/${name}_lisa${sc}_step_1hour.oem" --output "$RUNNER_TEMP/esa-hourly/lisa${sc}.oem"
+            curl --fail --location --max-time 300 --max-filesize 33554432 "$base/soc_requests/tcb_time_scale/mida-20deg/${name}_lisa${sc}_step_1hour.oem" --output "$RUNNER_TEMP/esa-simulator/lisa${sc}.oem"
+          done
+      - name: Compare orbit conventions and relativistic delays with LISA Orbits
+        run: python -W ignore scripts/orbit_convention_pilot.py "$RUNNER_TEMP/esa-orbits" "$RUNNER_TEMP/esa-tdb" "$RUNNER_TEMP/esa-hourly" "$RUNNER_TEMP/esa-simulator"
