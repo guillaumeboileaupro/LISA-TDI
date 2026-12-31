@@ -184,3 +184,63 @@ an independent relativistic SSB orbit validation, fully native angular
 geometry, stochastic injection, dense scaling or GPU qualification.
 These timings are bounded single-run measurements, not general HPC
 speedup claims.
+
+## Directional maps and HEALPix skies (TDI-03.1 / TDI-03.4)
+
+`lisa_tdi.sky_map` gives the complex response amplitude per direction and
+polarization, on any time and frequency grid, and its contraction with a
+`HealpixMap`. A map states its ordering (RING or NESTED) and frame
+(equatorial, galactic or ecliptic); neither has a default.
+
+Conventions:
+
+- A pixel direction n points to the source and waves propagate along k = -n.
+- Equatorial axes are those of the ephemeris (EME2000), taken as J2000.
+- The polarization axes are u, east in the frame of the map, and v = k x u,
+  south. e_plus = uu-vv and e_cross = uv+vu. Q therefore has the opposite sign
+  of maps using south-south minus east-east.
+- `intensity` is the one-sided strain PSD per steradian summed over both
+  polarizations. The map 1/(4 pi) gives the isotropic response. Q, U and V maps
+  are optional. The output unit is (fractional frequency)^2/Hz for a map in
+  1/Hz/sr.
+- Maps are sampled at pixel centres, without pixel window.
+
+| Local qualification | Result |
+|---|---:|
+| Pixel centres against healpy, eight nside from 1 to 256, both orderings | 1e-15 |
+| Galactic and ecliptic axes against healpy | 3.6e-8 and 2.5e-7 |
+| Low-frequency response to ten harmonics, l = 0 to 5, nside 16, against the closed-form antenna pattern | 2e-3 of the monopole (tolerance) |
+| Response at 30 mHz to six harmonics, nside 16, against Gauss-Legendre sums of the single-wave response | 1e-3 (tolerance) |
+| Same map in RING and NESTED order | 1e-12 (tolerance) |
+| Map and detector turned together, three frames | 1e-9 (tolerance) |
+
+The healpy comparison was a one-time local run; eight pixel centres of each
+ordering are kept in the tests.
+
+`scripts/sky_map_pilot.py` computes the TDI-2 AET response to all harmonics up to
+l = 6 on four CReMA epochs, from 0.1 to 100 mHz. HEALPix sums are compared with a
+40 x 80 Gauss-Legendre reference, itself stable to 3e-13:
+
+| nside | Pixels | Largest multipole error, relative to the strongest channel | Isotropic A, E and T autos |
+|---:|---:|---:|---:|
+| 4 | 192 | 3.2% | 0.53% |
+| 8 | 768 | 0.78% | 0.13% |
+| 16 | 3072 | 0.19% | 0.031% |
+| 32 | 12288 | 0.048% | 0.0078% |
+
+The error falls by four at each step, so nside 16 is enough for 0.2%. At low
+frequency A and E respond only to l = 0, 2 and 4. Odd degrees appear with
+frequency, mostly in the spectra between T and A or E: at 20 mHz the dipole term
+of AT is 0.58 of the square root of the isotropic AA and TT powers.
+
+`lisa_tdi.native_sky.sky_map_response_native` is the Rust form, for several maps
+at once. It agrees with the Python reference within 1.4e-13 on the 49 harmonics
+at nside 16 and gives the same bits with one and four workers. On the pilot host
+these 49 maps take 0.13 s with one worker and 0.06 s with four; the reference,
+which handles one map per call, takes 5.9 s. This is a single run.
+
+Limits: leading-order response without velocity-dependent terms, time-local, and
+no pixel window. Harmonics are synthetic; no source population is used. The
+comparison with an independent simulator covers two directions only
+(TDI-03.2b above); TDI-03.3a stays open for denser grids.
+[Measurements](results/sky-map-crema.json).

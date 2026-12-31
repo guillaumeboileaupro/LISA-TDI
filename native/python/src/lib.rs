@@ -23,9 +23,40 @@ fn isotropic_covariance(py: Python<'_>, frequencies: Vec<f64>, terms: Vec<Term>,
     Ok(result.into_iter().flatten().map(|z|(z.re,z.im)).collect())
 }
 
+/// Several Stokes maps at once. nodes: k, u, v and solid angle, 10 f64 per
+/// pixel; maps: I, Q, U, V per pixel, one map after the other. Returns
+/// complex128 bytes ordered (frequency, map, 3, 3).
+#[pyfunction]
+fn sky_maps_covariance<'py>(py:Python<'py>,frequencies:Vec<f64>,terms:Vec<Term>,nodes:&[u8],maps:&[u8],
+                            workers:usize)->PyResult<Bound<'py,PyBytes>> {
+    fn rows<const N:usize>(raw:&[u8])->PyResult<Vec<[f64;N]>> {
+        if raw.is_empty() || raw.len()%(8*N)!=0 {return Err(PyValueError::new_err("invalid packed sky array"));}
+        Ok(raw.chunks_exact(8*N).map(|row|std::array::from_fn(|i|{
+            let mut b=[0u8;8];
+            b.copy_from_slice(&row[8*i..8*i+8]);
+            f64::from_le_bytes(b)
+        })).collect())
+    }
+    let terms=terms.into_iter().map(|(channel,signed_jacobian,offset_s,tau_s,receiver_offset_m,direction)|
+        PathTerm {channel,signed_jacobian,offset_s,tau_s,receiver_offset_m,direction}).collect::<Vec<_>>();
+    let sky=rows::<10>(nodes)?.into_iter().map(|n|SkyNode {k:[n[0],n[1],n[2]],u:[n[3],n[4],n[5]],
+        v:[n[6],n[7],n[8]],weight_sr:n[9]}).collect::<Vec<_>>();
+    let maps=rows::<4>(maps)?;
+    let result=py.allow_threads(||lisa_tdi_kernels::sky_map::sky_maps_xyz(&frequencies,&terms,&sky,&maps,workers))
+        .map_err(|e|PyValueError::new_err(format!("native sky maps: {e:?}")))?;
+    PyBytes::new_with(py,result.len()*144,|out|{
+        for (dst,z) in out.chunks_exact_mut(16).zip(result.iter().flatten()) {
+            dst[..8].copy_from_slice(&z.re.to_le_bytes());
+            dst[8..].copy_from_slice(&z.im.to_le_bytes());
+        }
+        Ok(())
+    })
+}
+
 #[pymodule]
 fn lisa_tdi_native(module: &Bound<'_,PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(isotropic_covariance,module)?)?;
+    module.add_function(wrap_pyfunction!(sky_maps_covariance,module)?)?;
     module.add_function(wrap_pyfunction!(sampled_michelson,module)?)?;
     module.add_function(wrap_pyfunction!(sampled_michelson_tap_plan,module)?)?;
     module.add_function(wrap_pyfunction!(sampled_secondary_tap_plan,module)?)?;

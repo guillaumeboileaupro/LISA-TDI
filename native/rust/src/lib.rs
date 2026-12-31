@@ -180,6 +180,7 @@ mod tests {
 }
 
 pub mod retarded;
+pub mod sky_map;
 
 pub mod orbit;
 pub mod broadband;
