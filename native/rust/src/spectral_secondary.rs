@@ -2,7 +2,7 @@
 //! Direct finite-window covariance from continuous secondary-noise modes.
 //! The positive-frequency independent primitive weights are one-sided
 //! integrated variances, not FFT coefficients nor PSD densities.
-use crate::{Error,retarded::{DelayTable,Filter,LinkResponse,visit_link_terms}};
+use crate::{Error,retarded::{DelayTable,Filter,Light,LinkResponse,visit_link_terms}};
 pub use gw_rust::stationary_fourier::Geometry;
 use gw_rust::stationary_fourier::{Limits,multichannel_coefficients};
 use std::f64::consts::TAU;
@@ -105,8 +105,8 @@ impl<'a> SideSpec<'a>{
     fn bytes(&self)->Result<usize,Error>{
         // Impulse scratch is freed before the harmonic buffers are used, but
         // is charged with them.
-        let stretch=if self.filtered{8}else{0};
-        sum(&[mul(self.entries,std::mem::size_of::<Term>()+stretch)?,mul(add(self.harmonic,self.shared)?,8)?,
+        let light=if self.filtered{std::mem::size_of::<Light>()}else{0};
+        sum(&[mul(self.entries,std::mem::size_of::<Term>()+light)?,mul(add(self.harmonic,self.shared)?,8)?,
             impulse_bytes(&self.geometry,self.q)?])
     }
     fn per_mode(&self)->Result<usize,Error>{
@@ -121,8 +121,8 @@ struct Side<'a,'b>{
     spec:&'a SideSpec<'b>,
     cadence_s:f64,
     paths:Vec<Term>,
-    /// Doppler factor of each path at the filter input; empty without filter.
-    stretch:Vec<f64>,
+    /// What light of each path met before the filter; empty without filter.
+    light:Vec<Light>,
     filter:Option<&'a Filter>,
     response:Vec<f64>,
     fourier:Vec<f64>,
@@ -137,12 +137,12 @@ impl<'a,'b> Side<'a,'b>{
             return Err(Error::InvalidInput);
         }
         let mut visited=0;
-        let mut stretches=Vec::new();
-        if spec.filtered{stretches.try_reserve_exact(spec.entries).map_err(|_|Error::Allocation)?;}
+        let mut lights=Vec::new();
+        if spec.filtered{lights.try_reserve_exact(spec.entries).map_err(|_|Error::Allocation)?;}
         let mut paths=Vec::new();paths.try_reserve_exact(spec.entries).map_err(|_|Error::Allocation)?;
         visit_link_terms(delays,link,start_s,cadence_s,generation,spec.first_sample,spec.sample_count,
-            |i,o,a,offset,weight,stretch|{
-                if !offset.is_finite() || !weight.is_finite() || !stretch.is_finite(){return Err(Error::NonFinite);}
+            |i,o,a,offset,weight,light|{
+                if !offset.is_finite() || !weight.is_finite() || !light.doppler.is_finite() || !light.travel_s.is_finite(){return Err(Error::NonFinite);}
                 visited+=1;
                 let index=(i*3*n+o*n+a)*2;
                 // Readouts, clock correction and drift often act on the same
@@ -150,20 +150,20 @@ impl<'a,'b> Side<'a,'b>{
                 let mut same=None;
                 for k in (0..paths.len()).rev(){
                     let t:&Term=&paths[k];
-                    if t.offset_s!=offset || (spec.filtered && stretches[k]!=stretch){break;}
+                    if t.offset_s!=offset || (spec.filtered && lights[k]!=light){break;}
                     if t.index==index{same=Some(k);break;}
                 }
                 match same{
                     Some(k)=>paths[k].weight+=weight,
                     None=>{
                         paths.push(Term{index,offset_s:offset,weight});
-                        if spec.filtered{stretches.push(stretch);}
+                        if spec.filtered{lights.push(light);}
                     }
                 }
                 Ok(())
             })?;
         if visited!=spec.entries{return Err(Error::InvalidInput);}
-        Ok(Self{spec,cadence_s,paths,stretch:stretches,filter:link.filter.as_deref(),response:zeros(spec.harmonic)?,fourier:fourier_rows(&spec.geometry,spec.q)?})
+        Ok(Self{spec,cadence_s,paths,light:lights,filter:link.filter.as_deref(),response:zeros(spec.harmonic)?,fourier:fourier_rows(&spec.geometry,spec.q)?})
     }
     fn project(&mut self,f:f64,aet:bool)->Result<Vec<f64>,Error>{
         let n=self.spec.drivers;
@@ -171,14 +171,16 @@ impl<'a,'b> Side<'a,'b>{
         // Consecutive terms mostly share one retarded epoch.
         let mut last=(f64::NAN,(0.,0.));
         let gain=self.filter.map(|h|h.at(f));
-        let mut stretch=1.;
+        let shift=self.filter.map_or(0.,|h|h.shift_hz);
+        let mut light=Light{doppler:1.,travel_s:0.};
         for (k,t) in self.paths.iter().enumerate(){
             if let Some(gain)=&gain{
-                if t.offset_s!=last.0 || self.stretch[k]!=stretch{
-                    stretch=self.stretch[k];
-                    let phase=-TAU*f*t.offset_s;
+                if t.offset_s!=last.0 || self.light[k]!=light{
+                    light=self.light[k];
+                    let cycles=shift*light.travel_s;
+                    let phase=-TAU*f*t.offset_s-TAU*(cycles-cycles.round());
                     if !phase.is_finite(){return Err(Error::NonFinite);}
-                    let ((s,c),(re,im))=(sin_cos(phase),gain.stretched(stretch)?);
+                    let ((s,c),(re,im))=(sin_cos(phase),gain.stretched(light.doppler)?);
                     last=(t.offset_s,(s*re+c*im,c*re-s*im));
                 }
             }else if t.offset_s!=last.0{

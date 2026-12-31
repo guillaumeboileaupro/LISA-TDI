@@ -752,8 +752,54 @@ to the arm speed times the delay. Laser noise reaches 1% for 2.1 to 4.0 s with
 free lasers, and for 1.1 to 2.9 s with N1-12, depending on the epoch. The largest
 arm speed at these epochs is 4.4 m/s.
 
-Limits: only in-band effects are computed. Decimation is not modelled, nor is
-laser noise aliased from above the telemetry Nyquist frequency, which sets the
-stop-band attenuation needed. All beatnotes share one filter, delays are taken
+Limits: only in-band effects are computed here; the next section adds the noise
+folded by the telemetry sampling. All beatnotes share one filter, delays are taken
 as linear over its length, and drifting beatnotes are refused.
 [Measurements](results/onboard-filter-crema.json).
+
+#### Noise folded by the telemetry sampling (TDI-04.1f.2b)
+
+Sampling at 4 Hz moves noise near multiples of 4 Hz into the band. A mode seen
+at f had the frequency f + 4k Hz on board: TDI delays act at f, but light time
+and filter act at the true frequency. The received laser phase no longer matches
+the local one, and TDI does not cancel folded laser noise at all.
+`OnboardFilter(..., telemetry_hz=4., alias=k)` selects one folded band. Bands are
+independent, so their covariances add.
+
+| Local qualification | Result |
+|---|---:|
+| Full complex CSD against nested equations, three folded bands, one with ranging errors and locking | 4.8e-14 |
+| Laser covariance on CReMA, band 4 Hz + f, against a sum over coefficients | 2.1e-12 |
+| Received light sampled at 4 Hz, then interpolated, against the folding rule | below 1e-6 |
+| Covariances without filter, against the previous kernel | bit-identical |
+
+`scripts/aliasing_pilot.py` sums the bands 4 Hz + f, 4 Hz - f and 8 Hz - f, the
+only ones below the 8 Hz Nyquist frequency of the LISA Instrument simulation.
+Laser noise is white up to there, at 30 Hz/sqrt(Hz).
+
+Attenuation needed near 4 Hz to keep folded laser noise at 1% of the other
+noise variance, worst of four epochs, free lasers:
+
+| Bin | 5 mHz | 10 mHz | 20 mHz | 60 mHz |
+|---|---:|---:|---:|---:|
+| Attenuation | 187 dB | 183 dB | 178 dB | 169 dB |
+
+N1-12 needs at most 186 dB. Folded laser noise with Kaiser filters from 1.1 to
+2.9 Hz, largest of all epochs and bins:
+
+| Design attenuation | Attenuation within 80 mHz of 4 Hz | Free lasers | N1-12 |
+|---:|---:|---:|---:|
+| 120 dB | 127 dB | 4300 | 3900 |
+| 160 dB | 164 dB | 5.4% | 5.8% |
+| 180 dB | 185 dB | 1.6% | 1.4% |
+| 200 dB | 203 dB | 1.3e-4 | 1.1e-4 |
+| 240 dB (LISA Instrument default) | 242 dB | 2.3e-8 | 1.9e-8 |
+
+**The default filter leaves a margin of about 55 dB.** The 160 dB filter does better
+than its attenuation suggests because its gain has a zero close to 4 Hz.
+
+Limits: noise levels are illustrative, and the need is highest at the lowest bin
+studied, 5 mHz. Interpolation between telemetry samples is ideal. Only laser
+noise is folded in this pilot. The real chain, with its successive filters and
+rates, is not modelled.
+[Measurements](results/aliasing-crema.json).

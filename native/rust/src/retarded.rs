@@ -244,8 +244,17 @@ pub struct LinkResponse{
 /// delay: y(t) = sum of taps x(t - lag). Light received with Doppler factor s
 /// crosses it at frequency s f, local noise at f. Delays vary linearly over
 /// the filter length. Received light must be separate from processing delays.
+/// With shift_hz, a multiple of the telemetry rate, a mode seen at f after
+/// sampling had the frequency f + shift_hz on board. Processing delays then
+/// act at f, but light time and filter at the true frequency. Time zero must
+/// lie on the telemetry grid.
 #[derive(Clone,Debug,PartialEq)]
-pub struct Filter{pub taps:Vec<f64>,pub lags_s:Vec<f64>}
+pub struct Filter{pub taps:Vec<f64>,pub lags_s:Vec<f64>,pub shift_hz:f64}
+
+/// Doppler factor and light time between emission and measurement.
+#[derive(Clone,Copy,Debug,PartialEq)]
+pub(crate) struct Light{pub doppler:f64,pub travel_s:f64}
+const LOCAL:Light=Light{doppler:1.,travel_s:0.};
 
 /// Terms of the gain expansion in s - 1; MAX_PHASE bounds its remainder below
 /// binary64 rounding.
@@ -254,6 +263,7 @@ const MAX_PHASE:f64=0.05;
 pub(crate) struct FilterGain{coefficients:[(f64,f64);GAIN_ORDER],reach:f64}
 impl Filter{
     pub(crate) fn at(&self,f:f64)->FilterGain{
+        let f=f+self.shift_hz;
         let mut coefficients=[(0.,0.);GAIN_ORDER];
         let mut reach=0f64;
         for (&h,&lag) in self.taps.iter().zip(&self.lags_s){
@@ -383,7 +393,7 @@ impl LinkResponse{
         if let Some(h)=&self.filter{
             // Gain drift inside the filter window is not modelled.
             if self.ranging.is_none() || self.drift.is_some() || h.taps.is_empty()
-                || h.taps.len()!=h.lags_s.len()
+                || h.taps.len()!=h.lags_s.len() || !h.shift_hz.is_finite()
                 || h.taps.iter().chain(&h.lags_s).any(|v|!v.is_finite()){
                 return Err(Error::InvalidInput);
             }
@@ -424,10 +434,10 @@ pub(crate) const REVERSE: [usize;6] = [1,0,3,2,5,4];
 
 // Shared continuous retarded paths. The sampled and spectral backends
 // consume exactly the same ordered terms; only their final evaluation differs.
-// Emitted values: sample, channel, driver, delay, weight, and the Doppler
-// factor accumulated by light before it was measured (1 for local terms).
+// Emitted values: sample, channel, driver, delay, weight, and what the light
+// went through before it was measured.
 fn visit_terms(delays:&DelayTable<'_>,grid:SampleGrid,first_sample:usize,count:usize,inputs:&LinkResponse,
-               mut output:impl FnMut(usize,usize,usize,f64,f64,f64)->Result<(),Error>)
+               mut output:impl FnMut(usize,usize,usize,f64,f64,Light)->Result<(),Error>)
     ->Result<(),Error>{
     let paths=paths(grid.generation)?;
     let len=4*grid.generation;
@@ -435,21 +445,21 @@ fn visit_terms(delays:&DelayTable<'_>,grid:SampleGrid,first_sample:usize,count:u
         Ok(grid.start_s+grid.cadence_s*first_sample.checked_add(i).ok_or(Error::Allocation)? as f64)
     };
     // Each term, followed by the sources of a locked laser.
-    let mut emit=|i:usize,channel:usize,mut a:usize,mut offset:f64,mut weight:f64,mut stretch:f64|->Result<(),Error>{
-        output(i,channel,a,offset,weight,stretch)?;
+    let mut emit=|i:usize,channel:usize,mut a:usize,mut offset:f64,mut weight:f64,mut light:Light|->Result<(),Error>{
+        output(i,channel,a,offset,weight,light)?;
         let Some(locking)=&inputs.locking else{return Ok(());};
         let t=time(i)?;
         while let Some(s)=locking.steps.get(a).and_then(|s|s.as_ref()){
-            for &(b,c) in &s.local{output(i,channel,b,offset,weight*c,stretch)?;}
+            for &(b,c) in &s.local{output(i,channel,b,offset,weight*c,light)?;}
             let elapsed=t-offset-locking.reference_s;
-            for &(b,c) in &s.drift{output(i,channel,b,offset,weight*elapsed*c,stretch)?;}
+            for &(b,c) in &s.drift{output(i,channel,b,offset,weight*elapsed*c,light)?;}
             if let Some(link)=s.link{
                 let (tau,rate)=delays.at(link,t-offset)?;
-                offset+=tau;stretch*=1.-rate;
+                offset+=tau;light.doppler*=1.-rate;light.travel_s+=tau;
                 if grid.observable==Observable::FractionalFrequency{weight*=1.-rate;}
             }
             a=s.source;
-            output(i,channel,a,offset,weight,stretch)?;
+            output(i,channel,a,offset,weight,light)?;
         }
         Ok(())
     };
@@ -492,34 +502,35 @@ fn visit_terms(delays:&DelayTable<'_>,grid:SampleGrid,first_sample:usize,count:u
                 }
                 for (p,&link) in beam.iter().take(len).enumerate(){
                     let amplitude=if grid.observable==Observable::FractionalFrequency{sign*jac}else{sign};
-                    for &(a,c) in &inputs.local[link]{emit(i,channel,a,offset,amplitude*c,1.)?;}
+                    for &(a,c) in &inputs.local[link]{emit(i,channel,a,offset,amplitude*c,LOCAL)?;}
                     if let Some(t)=&inputs.telescope{
-                        for &(a,c) in &t.local[link]{emit(i,channel,a,offset,-amplitude*ahead[p]*c,1.)?;}
+                        for &(a,c) in &t.local[link]{emit(i,channel,a,offset,-amplitude*ahead[p]*c,LOCAL)?;}
                     }
                     if let Some(d)=&inputs.drift{
                         let elapsed=t-offset-d.reference_s;
-                        for &(a,c) in &d.local[link]{emit(i,channel,a,offset,amplitude*elapsed*c,1.)?;}
-                        for &(a,c) in &d.telescope.local[link]{emit(i,channel,a,offset,-amplitude*ahead[p]*elapsed*c,1.)?;}
+                        for &(a,c) in &d.local[link]{emit(i,channel,a,offset,amplitude*elapsed*c,LOCAL)?;}
+                        for &(a,c) in &d.telescope.local[link]{emit(i,channel,a,offset,-amplitude*ahead[p]*elapsed*c,LOCAL)?;}
                     }
                     if p+1<len || !inputs.delayed[link].is_empty() || inputs.telescope.is_some() || inputs.ranging.is_some(){
                         let ((tau,rate),(true_tau,true_rate))=measured(link,t-offset)?;
                         if let Some(r)=&inputs.ranging{
+                            let received=Light{doppler:1.-true_rate,travel_s:true_tau};
                             let (offset,jac)=(offset+true_tau,jac*(1.-true_rate));
                             let amplitude=if grid.observable==Observable::FractionalFrequency{sign*jac}else{sign};
-                            for &(a,c) in &r.received[link]{emit(i,channel,a,offset,amplitude*c,1.-true_rate)?;}
-                            for &(a,c) in &r.received_difference[link]{emit(i,channel,a,offset,-amplitude*ahead[p]*c,1.-true_rate)?;}
+                            for &(a,c) in &r.received[link]{emit(i,channel,a,offset,amplitude*c,received)?;}
+                            for &(a,c) in &r.received_difference[link]{emit(i,channel,a,offset,-amplitude*ahead[p]*c,received)?;}
                         }
                         offset+=tau;jac*=1.-rate;
                         if !offset.is_finite() || !jac.is_finite(){return Err(Error::NonFinite);}
                         let amplitude=if grid.observable==Observable::FractionalFrequency{sign*jac}else{sign};
-                        for &(a,c) in &inputs.delayed[link]{emit(i,channel,a,offset,amplitude*c,1.)?;}
+                        for &(a,c) in &inputs.delayed[link]{emit(i,channel,a,offset,amplitude*c,LOCAL)?;}
                         if let Some(t)=&inputs.telescope{
-                            for &(a,c) in &t.delayed[link]{emit(i,channel,a,offset,-amplitude*ahead[p]*c,1.)?;}
+                            for &(a,c) in &t.delayed[link]{emit(i,channel,a,offset,-amplitude*ahead[p]*c,LOCAL)?;}
                         }
                         if let Some(d)=&inputs.drift{
                             let elapsed=t-offset-d.reference_s;
-                            for &(a,c) in &d.delayed[link]{emit(i,channel,a,offset,amplitude*elapsed*c,1.)?;}
-                            for &(a,c) in &d.telescope.delayed[link]{emit(i,channel,a,offset,-amplitude*ahead[p]*elapsed*c,1.)?;}
+                            for &(a,c) in &d.delayed[link]{emit(i,channel,a,offset,amplitude*elapsed*c,LOCAL)?;}
+                            for &(a,c) in &d.telescope.delayed[link]{emit(i,channel,a,offset,-amplitude*ahead[p]*elapsed*c,LOCAL)?;}
                         }
                     }
                 }
@@ -530,7 +541,7 @@ fn visit_terms(delays:&DelayTable<'_>,grid:SampleGrid,first_sample:usize,count:u
 }
 
 pub(crate) fn visit_link_terms(delays:&DelayTable<'_>,response:&LinkResponse,start_s:f64,cadence_s:f64,
-    generation:usize,first_sample:usize,count:usize,emit:impl FnMut(usize,usize,usize,f64,f64,f64)->Result<(),Error>)
+    generation:usize,first_sample:usize,count:usize,emit:impl FnMut(usize,usize,usize,f64,f64,Light)->Result<(),Error>)
     ->Result<(),Error>{
     let grid=SampleGrid{start_s,cadence_s,generation,observable:Observable::FractionalFrequency,
                         degree:3,workers:1};

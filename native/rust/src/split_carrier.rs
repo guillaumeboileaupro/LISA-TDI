@@ -229,9 +229,10 @@ pub fn with_locking(mut response:LinkResponse,gains:&[f64],optical:&[f64;6],
 
 /// Apply one linear filter to all measurements before they reach xi. The
 /// response needs its received light separated by `with_ranging_error`, with
-/// zero errors for exact ranging. Drifting beatnotes are refused.
-pub fn with_filter(mut response:LinkResponse,taps:&[f64],lags_s:&[f64])->Result<LinkResponse,Error>{
-    response.filter=Some(Box::new(Filter{taps:taps.to_vec(),lags_s:lags_s.to_vec()}));
+/// zero errors for exact ranging. Drifting beatnotes are refused. shift_hz
+/// selects the onboard noise that sampling folds into the band, 0 for none.
+pub fn with_filter(mut response:LinkResponse,taps:&[f64],lags_s:&[f64],shift_hz:f64)->Result<LinkResponse,Error>{
+    response.filter=Some(Box::new(Filter{taps:taps.to_vec(),lags_s:lags_s.to_vec(),shift_hz}));
     response.validate()?;
     Ok(response)
 }
@@ -429,7 +430,7 @@ mod tests{
         let run=|r:&LinkResponse|covariance_modes(&delays,r,80.,4.,2,true,&geometry,&f,
             Measure::Independent(&laser),all,all,8_000_000,80_000_000).unwrap();
         let largest=|c:&[f64]|(0..24).map(|i|c[i*25]).fold(0.,f64::max);
-        let filtered=|taps:&[f64],lags:&[f64]|run(&with_filter(exact.clone(),taps,lags).unwrap());
+        let filtered=|taps:&[f64],lags:&[f64]|run(&with_filter(exact.clone(),taps,lags,0.).unwrap());
         // Unit tap: no filter.
         let plain=run(&exact);
         let unit=filtered(&[1.],&[0.]);
@@ -438,9 +439,13 @@ mod tests{
         // A pure lag leaves laser noise as arm rate times lag would.
         let (one,ten)=(largest(&filtered(&[1.],&[1.])),largest(&filtered(&[1.],&[10.])));
         assert!(one>1e3*largest(&plain) && (ten/one-100.).abs()<1.,"{one:e} {ten:e} {:e}",largest(&plain));
-        assert!(with_filter(base,&[1.],&[0.]).is_err());
-        assert!(with_filter(exact.clone(),&[1.,2.],&[0.]).is_err());
-        assert!(with_filter(exact.clone(),&[],&[]).is_err());
-        assert!(with_filter(exact,&[f64::NAN],&[0.]).is_err());
+        assert!(with_filter(base,&[1.],&[0.],0.).is_err());
+        assert!(with_filter(exact.clone(),&[1.,2.],&[0.],0.).is_err());
+        assert!(with_filter(exact.clone(),&[],&[],0.).is_err());
+        // Folded laser noise does not cancel at all, unlike the plain residual.
+        let folded=run(&with_filter(exact.clone(),&[1.],&[0.],4.).unwrap());
+        assert!(largest(&folded)>1e-2,"{:e}",largest(&folded));
+        assert!(with_filter(exact.clone(),&[1.],&[0.],f64::NAN).is_err());
+        assert!(with_filter(exact,&[f64::NAN],&[0.],0.).is_err());
     }
 }
