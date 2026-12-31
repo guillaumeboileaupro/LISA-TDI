@@ -21,6 +21,7 @@ on:
       - "scripts/glitch_snr_pilot.py"
       - "scripts/frequency_plan_pilot.py"
       - "scripts/sky_map_pilot.py"
+      - "scripts/external_map_pilot.py"
       - "src/lisa_tdi/sky_map.py"
       - "src/lisa_tdi/frequency_plan.py"
       - "src/lisa_tdi/deterministic.py"
@@ -129,3 +130,5 @@ jobs:
         run: python scripts/frequency_plan_pilot.py "$RUNNER_TEMP/esa-orbits" --configurations N1-12 N3-12
       - name: Compare DDPC links and PyTDI-1 and PyTDI-2
         run: python scripts/external_response_pilot.py "$RUNNER_TEMP/esa-orbits"
+      - name: Compare directional maps with the external reference on two epochs
+        run: python scripts/external_map_pilot.py "$RUNNER_TEMP/esa-orbits" --days 0 183
