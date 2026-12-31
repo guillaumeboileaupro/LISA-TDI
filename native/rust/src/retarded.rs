@@ -236,6 +236,39 @@ pub struct LinkResponse{
     pub telescope:Option<Box<Telescope>>,
     pub drift:Option<Box<Drift>>,
     pub ranging:Option<Box<Ranging>>,
+    pub locking:Option<Box<Locking>>,
+}
+
+/// Lasers locked on another beam. Drivers 0..6 are then lasers in MOSA order,
+/// and a locked laser equals its source beam plus the listed local terms. Its
+/// own driver remains, as the residual of an imperfect loop. Every laser term
+/// is followed back to an unlocked laser, whatever delay led to it. Between
+/// spacecraft the light takes the true light time, never the measured one.
+#[derive(Clone,Debug,PartialEq)]
+pub struct Locking{
+    pub steps:[Option<LockStep>;6],
+    /// Origin of the per-second drift terms.
+    pub reference_s:f64,
+}
+#[derive(Clone,Debug,PartialEq)]
+pub struct LockStep{
+    pub source:usize,
+    /// Directed link crossed by the source beam; None on one spacecraft.
+    pub link:Option<usize>,
+    pub local:Vec<(usize,f64)>,
+    pub drift:Vec<(usize,f64)>,
+}
+impl Locking{
+    /// Terms added behind one laser term; fails on a loop without a free laser.
+    fn added(&self,mut laser:usize)->Result<usize,Error>{
+        let mut n=0;
+        for _ in 0..6{
+            let Some(s)=self.steps.get(laser).and_then(|s|s.as_ref()) else{return Ok(n);};
+            n+=s.local.len()+s.drift.len()+1;
+            laser=s.source;
+        }
+        Err(Error::InvalidInput)
+    }
 }
 
 /// Error of the delays used by the processing, per directed link: measured
@@ -283,12 +316,12 @@ pub struct Telescope{
 impl LinkResponse{
     fn links()->Self{
         Self{drivers:6,local:std::array::from_fn(|l|vec![(l,1.)]),
-             delayed:std::array::from_fn(|_|Vec::new()),telescope:None,drift:None,ranging:None}
+             delayed:std::array::from_fn(|_|Vec::new()),telescope:None,drift:None,ranging:None,locking:None}
     }
     /// Reduced six OMS plus six TM drivers.
     pub fn secondary()->Self{
         Self{drivers:12,local:std::array::from_fn(|l|vec![(l,1.),(6+l,1.)]),
-             delayed:std::array::from_fn(|l|vec![(6+REVERSE[l],1.)]),telescope:None,drift:None,ranging:None}
+             delayed:std::array::from_fn(|l|vec![(6+REVERSE[l],1.)]),telescope:None,drift:None,ranging:None,locking:None}
     }
     pub(crate) fn validate(&self)->Result<(),Error>{
         let telescopes=||self.telescope.iter().map(|t|&**t).chain(self.drift.iter().map(|d|&d.telescope));
@@ -305,17 +338,33 @@ impl LinkResponse{
             || telescopes().flat_map(|t|&t.coupling).any(|c|!c.0.is_finite()||!c.1.is_finite()){
             return Err(Error::InvalidInput);
         }
+        if let Some(k)=&self.locking{
+            if self.drivers<6 || !k.reference_s.is_finite()
+                || k.steps.iter().flatten().any(|s|s.source>=6 || s.link.is_some_and(|l|l>=6)
+                    || s.local.iter().chain(&s.drift).any(|&(a,c)|a<6||a>=self.drivers||!c.is_finite())){
+                return Err(Error::InvalidInput);
+            }
+            for laser in 0..6{k.added(laser)?;}
+        }
         Ok(())
     }
     /// Exact number of retarded terms emitted per reception sample.
     pub(crate) fn terms_per_sample(&self,generation:usize)->Result<usize,Error>{
-        let count=|l:usize|self.local[l].len()+self.delayed[l].len()
-            +self.telescope.as_ref().map_or(0,|t|t.local[l].len()+t.delayed[l].len())
-            +self.drift.as_ref().map_or(0,|d|d.local[l].len()+d.delayed[l].len()
-                +d.telescope.local[l].len()+d.telescope.delayed[l].len())
-            +self.ranging.as_ref().map_or(0,|r|r.received[l].len()+r.received_difference[l].len());
+        let size=|v:&[(usize,f64)]|->Result<usize,Error>{
+            let mut n=v.len();
+            if let Some(k)=&self.locking{for &(a,_) in v{n+=k.added(a)?;}}
+            Ok(n)
+        };
+        let mut counts=[0;6];
+        for (l,n) in counts.iter_mut().enumerate(){
+            *n=size(&self.local[l])?+size(&self.delayed[l])?;
+            if let Some(t)=&self.telescope{*n+=size(&t.local[l])?+size(&t.delayed[l])?;}
+            if let Some(d)=&self.drift{*n+=size(&d.local[l])?+size(&d.delayed[l])?
+                +size(&d.telescope.local[l])?+size(&d.telescope.delayed[l])?;}
+            if let Some(r)=&self.ranging{*n+=size(&r.received[l])?+size(&r.received_difference[l])?;}
+        }
         Ok(paths(generation)?.iter().flatten().flat_map(|b|b.iter().take(4*generation))
-            .map(|&l|count(l)).sum())
+            .map(|&l|counts[l]).sum())
     }
 }
 
@@ -326,10 +375,32 @@ pub(crate) const REVERSE: [usize;6] = [1,0,3,2,5,4];
 // Shared continuous retarded paths. The sampled and spectral backends
 // consume exactly the same ordered terms; only their final evaluation differs.
 fn visit_terms(delays:&DelayTable<'_>,grid:SampleGrid,first_sample:usize,count:usize,inputs:&LinkResponse,
-               mut emit:impl FnMut(usize,usize,usize,f64,f64)->Result<(),Error>)
+               mut output:impl FnMut(usize,usize,usize,f64,f64)->Result<(),Error>)
     ->Result<(),Error>{
     let paths=paths(grid.generation)?;
     let len=4*grid.generation;
+    let time=|i:usize|->Result<f64,Error>{
+        Ok(grid.start_s+grid.cadence_s*first_sample.checked_add(i).ok_or(Error::Allocation)? as f64)
+    };
+    // Each term, followed by the sources of a locked laser.
+    let mut emit=|i:usize,channel:usize,mut a:usize,mut offset:f64,mut weight:f64|->Result<(),Error>{
+        output(i,channel,a,offset,weight)?;
+        let Some(locking)=&inputs.locking else{return Ok(());};
+        let t=time(i)?;
+        while let Some(s)=locking.steps.get(a).and_then(|s|s.as_ref()){
+            for &(b,c) in &s.local{output(i,channel,b,offset,weight*c)?;}
+            let elapsed=t-offset-locking.reference_s;
+            for &(b,c) in &s.drift{output(i,channel,b,offset,weight*elapsed*c)?;}
+            if let Some(link)=s.link{
+                let (tau,rate)=delays.at(link,t-offset)?;
+                offset+=tau;
+                if grid.observable==Observable::FractionalFrequency{weight*=1.-rate;}
+            }
+            a=s.source;
+            output(i,channel,a,offset,weight)?;
+        }
+        Ok(())
+    };
     // Delay known to the processing, and the true one.
     let measured=|link:usize,time:f64|->Result<((f64,f64),(f64,f64)),Error>{
         let (tau,rate)=delays.at(link,time)?;
@@ -339,7 +410,7 @@ fn visit_terms(delays:&DelayTable<'_>,grid:SampleGrid,first_sample:usize,count:u
         Ok((used,(tau,rate)))
     };
     for i in 0..count{
-        let t=grid.start_s+grid.cadence_s*first_sample.checked_add(i).ok_or(Error::Allocation)? as f64;
+        let t=time(i)?;
         for (channel,beams) in paths.iter().enumerate(){
             for (beam_index,beam) in beams.iter().enumerate(){
                 let sign=if beam_index==0{1.}else{-1.};

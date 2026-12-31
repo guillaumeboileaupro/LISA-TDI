@@ -1,0 +1,405 @@
+{
+  "model": "57-primitive clock-corrected TDI-2 AET, ESA CReMA 2.0, perfect laser locking",
+  "limitations": "illustrative levels, beatnotes without a frequency plan, perfect loops, constant independent ranging biases, no filtering",
+  "laser_asd_hz": 30.0,
+  "day": 0,
+  "bins_mhz": [
+    5.0,
+    10.0,
+    20.0,
+    30.0,
+    40.0,
+    50.0,
+    60.0
+  ],
+  "free_lasers": {
+    "laser_variance_ratio_1m_rms": 0.00020938632675364675,
+    "smallest_bin_ratio_1m_rms": 0.00013728280266079928,
+    "bias_rms_for_one_percent_m": 6.910760478268006
+  },
+  "locked": {
+    "N1-12": {
+      "laser_variance_ratio_1m_rms": 0.0002094512737663511,
+      "smallest_bin_ratio_1m_rms": 0.0001372827711014901,
+      "bias_rms_for_one_percent_m": 6.90968894492364
+    },
+    "N1-21": {
+      "laser_variance_ratio_1m_rms": 0.00020937165719598223,
+      "smallest_bin_ratio_1m_rms": 0.00013728277357283694,
+      "bias_rms_for_one_percent_m": 6.911002574130003
+    },
+    "N1-13": {
+      "laser_variance_ratio_1m_rms": 0.0002094512737663511,
+      "smallest_bin_ratio_1m_rms": 0.0001372827711014901,
+      "bias_rms_for_one_percent_m": 6.90968894492364
+    },
+    "N1-31": {
+      "laser_variance_ratio_1m_rms": 0.0002093811136762135,
+      "smallest_bin_ratio_1m_rms": 0.00013728277699062117,
+      "bias_rms_for_one_percent_m": 6.910846508246126
+    },
+    "N1-23": {
+      "laser_variance_ratio_1m_rms": 0.00020937165719598223,
+      "smallest_bin_ratio_1m_rms": 0.00013728277357283694,
+      "bias_rms_for_one_percent_m": 6.911002574130003
+    },
+    "N1-32": {
+      "laser_variance_ratio_1m_rms": 0.0002093811136762135,
+      "smallest_bin_ratio_1m_rms": 0.00013728277699062117,
+      "bias_rms_for_one_percent_m": 6.910846508246126
+    },
+    "N2-12": {
+      "laser_variance_ratio_1m_rms": 0.00020945350915909774,
+      "smallest_bin_ratio_1m_rms": 0.00013728272729955567,
+      "bias_rms_for_one_percent_m": 6.909652072994821
+    },
+    "N2-21": {
+      "laser_variance_ratio_1m_rms": 0.00020945504188870994,
+      "smallest_bin_ratio_1m_rms": 0.0001372831978067406,
+      "bias_rms_for_one_percent_m": 6.909626791560625
+    },
+    "N2-13": {
+      "laser_variance_ratio_1m_rms": 0.00020938695772030873,
+      "smallest_bin_ratio_1m_rms": 0.0001372826111562598,
+      "bias_rms_for_one_percent_m": 6.9107500658172905
+    },
+    "N2-31": {
+      "laser_variance_ratio_1m_rms": 0.00020938707187216532,
+      "smallest_bin_ratio_1m_rms": 0.00013728299632106254,
+      "bias_rms_for_one_percent_m": 6.910748182045167
+    },
+    "N2-23": {
+      "laser_variance_ratio_1m_rms": 0.00020937564640256261,
+      "smallest_bin_ratio_1m_rms": 0.0001372826100133132,
+      "bias_rms_for_one_percent_m": 6.91093673660606
+    },
+    "N2-32": {
+      "laser_variance_ratio_1m_rms": 0.00020937505057136088,
+      "smallest_bin_ratio_1m_rms": 0.00013728251158298457,
+      "bias_rms_for_one_percent_m": 6.9109465700336825
+    },
+    "N3-12": {
+      "laser_variance_ratio_1m_rms": 0.00020937288704725673,
+      "smallest_bin_ratio_1m_rms": 0.00013728277223008269,
+      "bias_rms_for_one_percent_m": 6.910982276569213
+    },
+    "N3-21": {
+      "laser_variance_ratio_1m_rms": 0.00020945276816450637,
+      "smallest_bin_ratio_1m_rms": 0.00013728278162095382,
+      "bias_rms_for_one_percent_m": 6.9096642953453085
+    },
+    "N3-13": {
+      "laser_variance_ratio_1m_rms": 0.00020938089866298182,
+      "smallest_bin_ratio_1m_rms": 0.00013728277526688153,
+      "bias_rms_for_one_percent_m": 6.910850056619139
+    },
+    "N3-31": {
+      "laser_variance_ratio_1m_rms": 0.0002094540998162177,
+      "smallest_bin_ratio_1m_rms": 0.00013728278154342415,
+      "bias_rms_for_one_percent_m": 6.909642330435296
+    },
+    "N3-23": {
+      "laser_variance_ratio_1m_rms": 0.00020937960238840477,
+      "smallest_bin_ratio_1m_rms": 0.000137282773838364,
+      "bias_rms_for_one_percent_m": 6.910871449212463
+    },
+    "N3-32": {
+      "laser_variance_ratio_1m_rms": 0.00020936898826870318,
+      "smallest_bin_ratio_1m_rms": 0.0001372827754320534,
+      "bias_rms_for_one_percent_m": 6.911046622927933
+    },
+    "N4-12": {
+      "laser_variance_ratio_1m_rms": 0.00020938695772030873,
+      "smallest_bin_ratio_1m_rms": 0.0001372826111562598,
+      "bias_rms_for_one_percent_m": 6.9107500658172905
+    },
+    "N4-21": {
+      "laser_variance_ratio_1m_rms": 0.00020937564640256261,
+      "smallest_bin_ratio_1m_rms": 0.0001372826100133132,
+      "bias_rms_for_one_percent_m": 6.91093673660606
+    },
+    "N4-13": {
+      "laser_variance_ratio_1m_rms": 0.00020945350915909774,
+      "smallest_bin_ratio_1m_rms": 0.00013728272729955567,
+      "bias_rms_for_one_percent_m": 6.909652072994821
+    },
+    "N4-31": {
+      "laser_variance_ratio_1m_rms": 0.00020937505057136088,
+      "smallest_bin_ratio_1m_rms": 0.00013728251158298457,
+      "bias_rms_for_one_percent_m": 6.9109465700336825
+    },
+    "N4-23": {
+      "laser_variance_ratio_1m_rms": 0.00020945504188870994,
+      "smallest_bin_ratio_1m_rms": 0.0001372831978067406,
+      "bias_rms_for_one_percent_m": 6.909626791560625
+    },
+    "N4-32": {
+      "laser_variance_ratio_1m_rms": 0.00020938707187216532,
+      "smallest_bin_ratio_1m_rms": 0.00013728299632106254,
+      "bias_rms_for_one_percent_m": 6.910748182045167
+    },
+    "N5-12": {
+      "laser_variance_ratio_1m_rms": 0.00020938089866298182,
+      "smallest_bin_ratio_1m_rms": 0.00013728277526688153,
+      "bias_rms_for_one_percent_m": 6.910850056619139
+    },
+    "N5-21": {
+      "laser_variance_ratio_1m_rms": 0.00020937960238840477,
+      "smallest_bin_ratio_1m_rms": 0.000137282773838364,
+      "bias_rms_for_one_percent_m": 6.910871449212463
+    },
+    "N5-13": {
+      "laser_variance_ratio_1m_rms": 0.00020937288704725673,
+      "smallest_bin_ratio_1m_rms": 0.00013728277223008269,
+      "bias_rms_for_one_percent_m": 6.910982276569213
+    },
+    "N5-31": {
+      "laser_variance_ratio_1m_rms": 0.00020936898826870318,
+      "smallest_bin_ratio_1m_rms": 0.0001372827754320534,
+      "bias_rms_for_one_percent_m": 6.911046622927933
+    },
+    "N5-23": {
+      "laser_variance_ratio_1m_rms": 0.00020945276816450637,
+      "smallest_bin_ratio_1m_rms": 0.00013728278162095382,
+      "bias_rms_for_one_percent_m": 6.9096642953453085
+    },
+    "N5-32": {
+      "laser_variance_ratio_1m_rms": 0.0002094540998162177,
+      "smallest_bin_ratio_1m_rms": 0.00013728278154342415,
+      "bias_rms_for_one_percent_m": 6.909642330435296
+    },
+    "N6-12": {
+      "laser_variance_ratio_1m_rms": 0.00020937627064579662,
+      "smallest_bin_ratio_1m_rms": 0.0001372819361447137,
+      "bias_rms_for_one_percent_m": 6.910926434319414
+    },
+    "N6-21": {
+      "laser_variance_ratio_1m_rms": 0.00020938686977276495,
+      "smallest_bin_ratio_1m_rms": 0.0001372823271435756,
+      "bias_rms_for_one_percent_m": 6.910751517158128
+    },
+    "N6-13": {
+      "laser_variance_ratio_1m_rms": 0.00020937494548421942,
+      "smallest_bin_ratio_1m_rms": 0.00013728189177772963,
+      "bias_rms_for_one_percent_m": 6.910948304366142
+    },
+    "N6-31": {
+      "laser_variance_ratio_1m_rms": 0.0002094561637922855,
+      "smallest_bin_ratio_1m_rms": 0.00013728396936941108,
+      "bias_rms_for_one_percent_m": 6.909608286625647
+    },
+    "N6-23": {
+      "laser_variance_ratio_1m_rms": 0.0002093840660797425,
+      "smallest_bin_ratio_1m_rms": 0.00013728244069712088,
+      "bias_rms_for_one_percent_m": 6.910797785150987
+    },
+    "N6-32": {
+      "laser_variance_ratio_1m_rms": 0.0002094555381243726,
+      "smallest_bin_ratio_1m_rms": 0.00013728409073810818,
+      "bias_rms_for_one_percent_m": 6.909618606517414
+    }
+  },
+  "locked_bias_rms_for_one_percent_m": {
+    "min": 6.909608286625647,
+    "max": 6.911046622927933
+  },
+  "ratio_by_link": {
+    "None": [
+      5.147759111469979e-05,
+      5.1477589028966744e-05,
+      5.1486939704646936e-05,
+      5.149871110749286e-05,
+      6.358958436141882e-05,
+      6.359015365097207e-05
+    ],
+    "N1-12": [
+      5.1495903799043175e-05,
+      5.149858585866911e-05,
+      5.150524597868119e-05,
+      5.150795331994762e-05,
+      6.359353637551728e-05,
+      6.359168940088395e-05
+    ]
+  },
+  "worst_bias_pattern": {
+    "free": {
+      "laser_variance_ratio_1m_rms": 0.000381540924122336,
+      "bias_rms_for_one_percent_m": 5.119522268135897,
+      "coordinate": [
+        0,
+        "A",
+        24,
+        "real"
+      ],
+      "pattern_12_21_13_31_23_32": [
+        1.894331662854452e-07,
+        8.282884969440371e-08,
+        -1.1373744314722453e-07,
+        -1.9349440018604734e-07,
+        -0.06235705494534282,
+        2.4486958973499435
+      ]
+    },
+    "N1-12": {
+      "laser_variance_ratio_1m_rms": 0.001246029881152206,
+      "bias_rms_for_one_percent_m": 2.832929529373264,
+      "coordinate": [
+        0,
+        "T",
+        24,
+        "real"
+      ],
+      "pattern_12_21_13_31_23_32": [
+        0.9954095158834148,
+        1.0011948927813341,
+        -0.9945010414203922,
+        -1.0002032329155652,
+        -1.0043459427912746,
+        1.004300294252188
+      ]
+    },
+    "N2-12": {
+      "laser_variance_ratio_1m_rms": 0.0012365508543536277,
+      "bias_rms_for_one_percent_m": 2.843766992544093,
+      "coordinate": [
+        0,
+        "T",
+        24,
+        "real"
+      ],
+      "pattern_12_21_13_31_23_32": [
+        -0.9954533041366426,
+        -1.0062885913134723,
+        0.9945429936093441,
+        1.005300353309995,
+        1.0093657953638753,
+        0.9888842778215292
+      ]
+    },
+    "N3-12": {
+      "laser_variance_ratio_1m_rms": 0.001229004615750344,
+      "bias_rms_for_one_percent_m": 2.8524841703990287,
+      "coordinate": [
+        0,
+        "T",
+        24,
+        "real"
+      ],
+      "pattern_12_21_13_31_23_32": [
+        -0.993800007838888,
+        -1.0098182812026832,
+        0.9928215916620452,
+        -0.9930706767855236,
+        1.0127470646932548,
+        0.9975409186403663
+      ]
+    },
+    "N4-12": {
+      "laser_variance_ratio_1m_rms": 0.001236530188044057,
+      "bias_rms_for_one_percent_m": 2.843790756591274,
+      "coordinate": [
+        0,
+        "T",
+        24,
+        "real"
+      ],
+      "pattern_12_21_13_31_23_32": [
+        -0.9954332105558653,
+        -1.006280104721407,
+        0.9945766045947776,
+        1.0053513190328824,
+        -0.9888800280201039,
+        -1.0093143550246568
+      ]
+    },
+    "N5-12": {
+      "laser_variance_ratio_1m_rms": 0.0012289881270732136,
+      "bias_rms_for_one_percent_m": 2.852503305462954,
+      "coordinate": [
+        0,
+        "T",
+        24,
+        "real"
+      ],
+      "pattern_12_21_13_31_23_32": [
+        -0.9937173624466059,
+        0.9940903290061409,
+        0.992860658517156,
+        1.0088404551058388,
+        -0.9975820147771629,
+        -1.0127235526304692
+      ]
+    },
+    "N6-12": {
+      "laser_variance_ratio_1m_rms": 0.0012190993441532011,
+      "bias_rms_for_one_percent_m": 2.8640490481163914,
+      "coordinate": [
+        0,
+        "T",
+        24,
+        "real"
+      ],
+      "pattern_12_21_13_31_23_32": [
+        -0.9788120980974925,
+        -1.0099786269277393,
+        -0.9760331710705016,
+        -1.0088808699064216,
+        1.0125322676096518,
+        1.0129990602776107
+      ]
+    }
+  },
+  "other_epochs": {
+    "91": {
+      "free": {
+        "laser_variance_ratio_1m_rms": 0.0002093976924299938,
+        "smallest_bin_ratio_1m_rms": 0.00013720179296351946,
+        "bias_rms_for_one_percent_m": 6.910572924785809
+      },
+      "N1-12": {
+        "laser_variance_ratio_1m_rms": 0.00020930907703210953,
+        "smallest_bin_ratio_1m_rms": 0.00013720164832084676,
+        "bias_rms_for_one_percent_m": 6.912035638145916
+      }
+    },
+    "182": {
+      "free": {
+        "laser_variance_ratio_1m_rms": 0.00020939688277039578,
+        "smallest_bin_ratio_1m_rms": 0.00013755330791590848,
+        "bias_rms_for_one_percent_m": 6.9105862850761195
+      },
+      "N1-12": {
+        "laser_variance_ratio_1m_rms": 0.00020947481521636584,
+        "smallest_bin_ratio_1m_rms": 0.0001375527820054103,
+        "bias_rms_for_one_percent_m": 6.909300667537689
+      }
+    },
+    "273": {
+      "free": {
+        "laser_variance_ratio_1m_rms": 0.0002093927531104324,
+        "smallest_bin_ratio_1m_rms": 0.00013708863171186023,
+        "bias_rms_for_one_percent_m": 6.910654430296939
+      },
+      "N1-12": {
+        "laser_variance_ratio_1m_rms": 0.0002093609146405039,
+        "smallest_bin_ratio_1m_rms": 0.00013708857171848717,
+        "bias_rms_for_one_percent_m": 6.911179877702536
+      }
+    }
+  },
+  "perfect_ranging_other_noise_change": 1.0842438058489279e-12,
+  "perfect_ranging_laser_variance_ratio": 7.001783326716356e-08,
+  "check_pattern_m": [
+    12.0,
+    -7.0,
+    3.0,
+    9.0,
+    -15.0,
+    5.0
+  ],
+  "check_pattern_other_noise_change": 7.208016017390406e-08,
+  "quadrature_error": 1.2071541877212155e-07,
+  "quadratic_scaling_error": 0.00017793855659742341,
+  "elapsed_s": 191.83218001500063,
+  "peak_rss_kib": 48332
+}
