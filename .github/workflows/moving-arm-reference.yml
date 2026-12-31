@@ -24,6 +24,7 @@ on:
       - "scripts/moving_arm_secondary_pilot.py"
       - "scripts/moving_arm_signal_pilot.py"
       - "scripts/stochastic_sky_pilot.py"
+      - "scripts/sgwb_convergence_pilot.py"
       - "scripts/signal_noise_mixture_pilot.py"
       - "src/lisa_tdi/mixture.py"
       - "scripts/galactic_foreground_pilot.py"
@@ -83,6 +84,8 @@ jobs:
           python scripts/directional_response_pilot.py "$RUNNER_TEMP/esa-orbits" --native
       - name: Qualify independent broadband SGWB sky draws
         run: python scripts/stochastic_sky_pilot.py "$RUNNER_TEMP/esa-orbits"
+      - name: Check SGWB numerical convergence along the orbit
+        run: python scripts/sgwb_convergence_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Compose independent SGWB, noise and mixed observations
         run: python scripts/signal_noise_mixture_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Compare foreground and mixture CSDs along the orbit

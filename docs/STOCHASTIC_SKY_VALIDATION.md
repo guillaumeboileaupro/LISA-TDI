@@ -99,3 +99,52 @@ not scaling or GPU qualification. See the ESA job log for the full
 input and PSD/sky digest manifest. No globally stationary moving-arm
 PSD, long-duration/sky convergence or astrophysical foreground
 separation is established by this pilot.
+
+## Convergence along the orbit - 2026-12-30, local
+
+`scripts/sgwb_convergence_pilot.py`, 53 s, 4 workers.
+[Full results](results/sgwb-convergence-crema.json). Errors are scaled by the
+auto spectra, over A, E and T. Epochs: days 0, 91, 182 and 273.
+
+**Sky quadrature**, against 24 x 48 nodes, worst epoch:
+
+| Nodes | 4 mHz | 20 mHz | 40 mHz | 70 mHz |
+| --- | ---: | ---: | ---: | ---: |
+| 4 x 8 | 5.7e-7 | 6.0e-4 | 2.3e-3 | 2.1e-2 |
+| 6 x 12 | 9.2e-11 | 4.8e-9 | 2.8e-7 | 3.2e-5 |
+| 8 x 16 | 1.9e-10 | 4.2e-13 | 1.9e-11 | 2.1e-8 |
+
+The 4 x 8 sky of the earlier pilot is too coarse near 70 mHz; use 6 x 12.
+
+**Latent cadence**, strain sampled then interpolated, against exact harmonics
+up to 70 mHz: relative RMS error in A of 5.6e-5, 4.1e-6, 2.8e-7 and 1.1e-8 at
+0.5, 1, 2 and 4 Hz. T is up to 13 times worse.
+
+**Latent duration**, largest error of the expected 512 s CSD, against 131072 s:
+
+| Latent record | Sharp band edges | Smooth band edges |
+| --- | ---: | ---: |
+| 2048 s | 4.1e-3 | 2.2e-5 |
+| 4096 s | 1.9e-3 | 4.3e-6 |
+| 8192 s | 2.8e-4 | 5.1e-7 |
+| 16384 s | 1.1e-3 | 4.4e-8 |
+
+Convergence is regular only with smooth band edges.
+
+**Motion**, exact moving expectation against the response frozen at
+mid-record: at most 4.2e-4 in band for 512 s (4 to 70 mHz) and 2.2e-4 for
+5120 s (0.3 to 6 mHz), over the four epochs. The share of power outside the
+band comes from the rectangular window: 1.4% and 7% in A, with or without
+motion. The Doppler shift stays below 0.4% of a frequency bin.
+
+**Long record**, 16 separate segments of 512 s, 8 realizations: the averaging
+error decreases as one over the square root of the number of segments (ratio
+0.99 to 1.03). Neighbouring segments are not independent with a rectangular
+window: their coherence is 0.29 / 0.25 / 0.22 in A / E / T, against 0.09
+expected from sampling alone. With a Hann window it is 0.08 / 0.09 / 0.08.
+
+**Memory**: the geometry cache takes 3848 bytes per sample, so 15.8 MB for
+8192 s at 0.5 Hz. Peak process memory is 253 MiB.
+
+Not covered: records longer than 8192 s, other spectra, and correlations
+between segments below the sampling level of 120 pairs.

@@ -9,8 +9,9 @@ import time
 
 import numpy as np
 
-from gw_core.contracts import SampleAxis
-from gw_core.periodogram import Observable, periodogram
+from gw_core.contracts import FrequencyAxis, SampleAxis
+from gw_core.periodogram import Observable, expected_boxcar_from_interior_modes, periodogram
+from gw_core.spectral_matrix import SpectralMatrix
 from lisa_tdi.channel_basis import xyz_to_aet_matrix
 from lisa_tdi.native_broadband import NativeGeometry
 from lisa_tdi.sky_response import gauss_legendre_sky, isotropic_xyz_response
@@ -19,27 +20,10 @@ from directional_response_pilot import model_from_directory
 from moving_arm_laser_pilot import EPOCH, HASHES
 
 
-def expected_boxcar_csd(source_f, source_csd, df_source, observation_axis):
-    """Exact finite-record expected CSD of a real periodic frozen process.
-
-    Inputs include positive interior latent modes only. The positive and
-    conjugated negative modes both leak into the shorter FFT. Do not equate
-    the diagonal of an instantaneous local CSD with a short periodogram.
-    """
-    fs,n=observation_axis.sample_rate_hz,observation_axis.sample_count
-    f=np.fft.rfftfreq(n,1/fs)
-    def window_squared(delta):
-        x=(delta/fs+.5)%1-.5
-        return (n*np.sinc(n*x)/np.sinc(x))**2
-    plus=window_squared(source_f[None,:]-f[:,None])
-    minus=window_squared(-source_f[None,:]-f[:,None])
-    result=df_source/2*(np.einsum("kf,fij->kij",plus,source_csd)
-                         +np.einsum("kf,fij->kij",minus,source_csd.conj()))
-    weights=np.full(len(f),2/(fs*n))
-    weights[0]=1/(fs*n)
-    if n%2==0:
-        weights[-1]=1/(fs*n)
-    return result*weights[:,None,None]
+def expected_boxcar_csd(source_f, source_csd, source_axis, observation_axis):
+    """Shared GW-Core expectation for interior latent modes, as an array."""
+    spectrum=SpectralMatrix(FrequencyAxis(tuple(source_f)),("A","E","T"),"fractional_frequency",source_csd)
+    return expected_boxcar_from_interior_modes(spectrum,source_axis,observation_axis).values
 
 
 def check_window_oracle():
@@ -48,8 +32,9 @@ def check_window_oracle():
     factors=np.array([[1.,2j,.3+.2j],[.1j,1.3,-.2j]])
     csd=factors[:,:,None]*factors[:,None,:].conj()
     axis=SampleAxis(.5,11)
-    df=.01
-    calculated=expected_boxcar_csd(source_f,csd,df,axis)
+    source=SampleAxis(1.,100)
+    df=source.sample_rate_hz/source.sample_count
+    calculated=expected_boxcar_csd(source_f,csd,source,axis)
     expected=np.zeros_like(calculated)
     t=np.arange(axis.sample_count)/axis.sample_rate_hz
     # h = sqrt(df) Re(factor * (a+i b) * exp(i omega t)).
@@ -104,7 +89,7 @@ def run(directory):
     rotation=xyz_to_aet_matrix()
     r=isotropic_xyz_response([0.],f[active],geometry=reference,sky=sky,generation=2)[0]
     model=(rotation@r@rotation.T)*psd[active,None,None]
-    window_model=expected_boxcar_csd(f[active],model,latent.sample_rate_hz/latent.sample_count,obs)
+    window_model=expected_boxcar_csd(f[active],model,latent,obs)
     full_total=np.zeros_like(model)
     frozen_window=np.zeros_like(window_model)
     moving_window=np.zeros_like(window_model)
