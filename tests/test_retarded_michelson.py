@@ -35,6 +35,20 @@ class TestRetardedMichelson(unittest.TestCase):
         np.testing.assert_allclose(y[ok],q[ok]**3,rtol=1e-13)
         self.assertTrue(np.all(np.isnan(y[~ok])))
 
+    def test_delay_precision_does_not_depend_on_record_length(self):
+        tail = np.random.default_rng(3).normal(size=400)
+        long = np.concatenate((np.zeros(2**18),tail))
+        shift = -33.123456789-1e-3*np.arange(200)
+        base = np.arange(150,350)
+        a,ok = fractional_samples(tail,shift,degree=15,base=base)
+        b,_ = fractional_samples(long,shift,degree=15,base=base+2**18)
+        self.assertTrue(ok.all())
+        np.testing.assert_array_equal(a,b)
+        absolute,_ = fractional_samples(long,base+2**18+shift,degree=15)
+        self.assertGreater(np.max(abs(absolute-a)),1e-12)
+        with self.assertRaises(ValueError):
+            fractional_samples(tail,shift,degree=15,base=base+.5)
+
     def test_paths_and_static_equal_arm_limit(self):
         self.assertEqual(michelson_paths(1,2),((1,3,1,2,1,2,1,3,1),(1,2,1,3,1,3,1,2,1)))
         f = np.geomspace(1e-4,.08,41)

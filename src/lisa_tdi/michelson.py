@@ -74,7 +74,7 @@ def michelson_xyz(samples: np.ndarray, *, start_s: float, cadence_s: float,
             or not isinstance(observable, Measurement)):
         raise ValueError("invalid sampled link measurements")
     n = len(x)
-    indices = np.arange(n, dtype=float)
+    indices = np.arange(n)
     t = start_s+cadence_s*indices
     if not np.all(np.diff(t) > 0):
         raise ValueError("sample time resolution lost; use a local epoch")
@@ -88,7 +88,7 @@ def michelson_xyz(samples: np.ndarray, *, start_s: float, cadence_s: float,
             jac = np.ones(n)
             for k,link in enumerate(path_links(path)):
                 value, ok = fractional_samples(x[:, LINKS.index(link)],
-                                               indices-offset/cadence_s, degree=degree)
+                                               -offset/cadence_s, base=indices, degree=degree)
                 if observable is Measurement.FRACTIONAL_FREQUENCY:
                     value = jac*value
                 xyz[:,i] += sign*np.where(ok,value,0.)

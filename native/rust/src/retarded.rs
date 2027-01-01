@@ -82,11 +82,14 @@ fn weights(degree:usize)->Result<[f64;32],Error>{
 // Exact grid points need no stencil. Off-grid queries require full support.
 // Shift all barycentric terms by the nearest-pole distance: it cancels in
 // the quotient and prevents overflow at a query very close to a grid point.
-fn sample(x:&[[f64;6]],link:usize,q:f64,degree:usize,w:&[f64;32])->Option<f64>{
-    if !q.is_finite() || q<0. || q>(x.len()-1) as f64 {return None;}
-    let center=q.floor() as usize;
-    let u=q-center as f64;
-    if u==0. {return Some(x[center][link]);}
+// q is relative to sample base, as in stencil(): the fractional part keeps the
+// precision of the delay however long the record is.
+fn sample(x:&[[f64;6]],link:usize,base:usize,q:f64,degree:usize,w:&[f64;32])->Option<f64>{
+    if !q.is_finite() || q.abs()>x.len() as f64 {return None;}
+    let whole=q.floor();
+    let center=base.checked_add_signed(whole as isize)?;
+    let u=q-whole;
+    if u==0. {return x.get(center).map(|row|row[link]);}
     let start=center.checked_sub(degree/2)?;
     if start+degree>=x.len(){return None;}
     let scale=u.min(1.-u);
@@ -138,7 +141,7 @@ pub fn michelson_xyz(x:&[[f64;6]], delays:&DelayTable<'_>, grid:SampleGrid)
                 let (mut offset,mut jac)=(0.,1.);
                 let len=4*grid.generation;
                 for (k,&link) in beam.iter().take(len).enumerate(){
-                    if let Some(value)=sample(x,link,i as f64-offset/grid.cadence_s,grid.degree,&w){
+                    if let Some(value)=sample(x,link,i,-offset/grid.cadence_s,grid.degree,&w){
                         let weighted=if grid.observable==Observable::FractionalFrequency {jac*value}else{value};
                         out.xyz[channel]+=sign*weighted;
                     }else{out.valid[channel]=false;}
@@ -672,9 +675,11 @@ mod tests{
     fn cubic_stencil(){
         let x=(0..32).map(|i|[(i as f64).powi(3);6]).collect::<Vec<_>>();
         let w=weights(7).unwrap();
-        assert!(sample(&x,0,0.5,7,&w).is_none());
-        assert_eq!(sample(&x,0,31.,7,&w),Some(31_f64.powi(3)));
-        assert!((sample(&x,0,12.875,7,&w).unwrap()/12.875_f64.powi(3)-1.).abs()<1e-14);
+        assert!(sample(&x,0,0,0.5,7,&w).is_none());
+        assert!(sample(&x,0,2,-2.5,7,&w).is_none() && sample(&x,0,31,1.,7,&w).is_none());
+        assert_eq!(sample(&x,0,20,-7.125,7,&w),sample(&x,0,12,0.875,7,&w));
+        assert_eq!(sample(&x,0,0,31.,7,&w),Some(31_f64.powi(3)));
+        assert!((sample(&x,0,0,12.875,7,&w).unwrap()/12.875_f64.powi(3)-1.).abs()<1e-14);
     }
     #[test]
     fn secondary_integer_grid_reuses_opposite_tm_driver(){
