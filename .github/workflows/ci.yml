@@ -46,3 +46,45 @@ jobs:
           LISA_TDI_REQUIRE_NATIVE: "1"
           OPENBLAS_NUM_THREADS: "1"
         run: .venv/bin/python -m unittest discover -s tests -v
+
+  packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: |
+            3.10
+            3.11
+            3.13
+            3.12
+      - name: Build Linux wheels
+        run: |
+          python -m pip install maturin==1.8.7 ziglang==0.13.0
+          bash scripts/build_packages.sh "$RUNNER_TEMP/dist" python3.10 python3.11 python3.12 python3.13
+      - name: Install the wheels in clean environments and check them
+        run: |
+          for v in 10 11 12 13; do
+            env="$RUNNER_TEMP/env-$v"
+            "python3.$v" -m venv "$env"
+            "$env/bin/pip" install -q --no-deps "$RUNNER_TEMP"/dist/gw_*.whl "$RUNNER_TEMP"/dist/lisa_tdi-*.whl "$RUNNER_TEMP"/dist/lisa_tdi_native-*-cp3$v-*.whl
+            "$env/bin/pip" install -q "numpy>=1.26,<3"
+            "$env/bin/python" -I scripts/check_installation.py
+          done
+      - name: Install the wheels on the oldest supported glibc
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" -v "$RUNNER_TEMP/dist:/dist:ro" almalinux:8 bash -ec '
+            dnf -y -q install python3.12 >/dev/null
+            python3.12 -m venv /v
+            /v/bin/pip install -q --no-deps /dist/gw_*.whl /dist/lisa_tdi-*.whl /dist/lisa_tdi_native-*-cp312-*.whl
+            /v/bin/pip install -q "numpy>=1.26,<3"
+            /v/bin/python -I /repo/scripts/check_installation.py'
+      - name: Run the distributed example with real Slurm and HTCondor
+        run: |
+          for kind in slurm htcondor; do
+            docker run --rm --init --hostname node -v "$PWD:/repo:ro" -v "$RUNNER_TEMP/dist:/dist:ro" ubuntu:24.04 \
+              bash /repo/scripts/check_schedulers.sh "$kind"
+          done

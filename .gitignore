@@ -5,6 +5,7 @@ __pycache__/
 *.egg-info/
 build/
 dist/
+dist-linux/
 target/
 node_modules/
 .artifacts/

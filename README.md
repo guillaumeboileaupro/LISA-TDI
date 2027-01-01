@@ -34,6 +34,8 @@ python3 -m pip install -r requirements-test.txt -e ".[spectral]"
 python3 -m unittest discover -s tests -v
 ```
 
+Linux wheels, Slurm and HTCondor: [build, install and run](docs/PERFORMANCE.md#slurm-htcondor-and-linux-packages-tdi-065).
+
 - [Requirements](SPECIFICATIONS.md)
 - [Architecture](ARCHITECTURE.md)
 - [Development plan](DEV_PLAN.md)
