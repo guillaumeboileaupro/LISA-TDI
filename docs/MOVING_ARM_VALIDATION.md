@@ -213,3 +213,39 @@ Single local run: 88 s, 1.5 GiB. CI uses two segments. Limits: one seed, 12 segm
 the spectrum is tested to about 3 %; clock, ranging, sideband and jitter noises are
 off; light times are geometric.
 [Measurements](results/simulated-measurements.json).
+
+## Clocks, sidebands and measured ranges, simulated by LISA Instrument
+
+`lisa_tdi.clock_correction` removes clock noise from sampled TDI with the sideband
+beatnotes. It is the time-domain form of the correction used by the spectral kernel.
+On 57 tones, one in each primitive noise, with moving arms and arbitrary beatnotes, it agrees with
+nested equations within 2e-14 (`tests/test_sampled_clock_correction.py`).
+
+`scripts/simulated_clock_pilot.py` applies it to LISA Instrument 2.3.0: locked lasers, three
+clocks with frequency offsets up to 6.25e-7, drifts and noise, modulation noise, all readout noises,
+test-mass and backlink noise, and pseudoranges with 0.9 m/sqrt(Hz) of noise and 1 m of
+bias on every link. The processing uses simulated measurements only. Ranges are smoothed
+with one polynomial of degree 6 per link.
+
+Record: 13.7 h from day 30, 12 segments of 4096 s, 2 to 100 mHz, TDI-2. Amplitudes are
+relative to the total noise; medians over frequency, worst channel.
+
+| Check | Result |
+|---|---:|
+| Clock noise before correction | 1.6 |
+| Same, largest value, next to a TDI zero | 64 |
+| Clock noise after correction | 3.9e-03 |
+| Laser noise left, with ranging noise and 1 m biases | 1.8e-02 |
+| Reciprocal backlink noise and longitudinal jitter left | 1.7e-05 |
+| Full CSD against the LISA-Noise sideband model, standard errors | 2.2 |
+| Modulation noise alone against the model, standard errors | 2.1 |
+
+The simulator generates modulation noise about 10 % above its nominal A^2 f^(2/3) curve,
+because of a digital approximation. The model uses the generated spectrum; with the nominal
+curve, modulation noise alone disagrees by 5.7 standard errors.
+
+Single local run: 6 min for five simulations, 4.0 GiB. CI uses two segments. Limits: one
+seed and 12 segments, so the spectrum is tested to about 3 %; angular jitter and
+tilt-to-length coupling are off, since LISA-Noise does not model them; levels are the
+simulator defaults. The correction is in Python only.
+[Measurements](results/simulated-clocks.json).
