@@ -26,6 +26,11 @@ impl NativeConstellation {
         py.allow_threads(|| times.iter().map(|&t|self.geometry.state(spacecraft,t))
                          .collect::<Result<Vec<_>,_>>().map(|v|v.into_iter().unzip())).map_err(err)
     }
+    /// Path terms for the sky kernels, see stochastic::sky_terms.
+    fn sky_terms(&self,epoch:f64,generation:usize)->PyResult<Vec<crate::Term>>{
+        Ok(lisa_tdi_kernels::stochastic::sky_terms(&self.geometry,epoch,generation).map_err(err)?.into_iter()
+            .map(|t|(t.channel,t.signed_jacobian,t.offset_s,t.tau_s,t.receiver_offset_m,t.direction)).collect())
+    }
     fn delays(&self,py:Python<'_>,link:usize,times:Vec<f64>)->PyResult<(Vec<f64>,Vec<f64>)>{
         py.allow_threads(|| times.iter().map(|&t|self.geometry.light_cone(link,t).map(|c|(c.tau_s,c.rate)))
                          .collect::<Result<Vec<_>,_>>().map(|v|v.into_iter().unzip())).map_err(err)

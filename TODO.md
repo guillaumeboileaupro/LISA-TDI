@@ -8,9 +8,10 @@
 - [ ] **TDI-06 - Optimize and distribute TDI computations**: Measure native CPU/GPU opportunities, memory scaling and numerical agreement before release.
   - [x] **TDI-06.1**: Sampled eta and Michelson in blocks, with bounded memory, native eta, and rows that independent tasks can share.
     - Completed and merged ([PR #56](https://github.com/guillaumeboileaupro/LISA-TDI/pull/56), [normal CI 53148393384](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/53148393384), [ESA CI 53148393493](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/53148393493)): 40 bytes per sample instead of about 650, 12 workers 3 times faster, output identical bit for bit for any split. [Measurements](docs/PERFORMANCE.md).
-  - [ ] **TDI-06.2**: Native Shapiro delays and proper clocks, with light-time rates for TDI.
-    - Implemented in [PR #58](https://github.com/guillaumeboileaupro/LISA-TDI/pull/58), CI pending: light times and pseudoranges match the Python reference within 2.1e-13 s and LISA Orbits within 3.7e-11 s over one year; about 8 times faster with one worker. [Results](docs/ORBIT_CONVENTIONS.md#native-light-times-clocks-and-pseudoranges-tdi-062).
+  - [x] **TDI-06.2**: Native Shapiro delays and proper clocks, with light-time rates for TDI.
+    - Completed and merged ([PR #58](https://github.com/guillaumeboileaupro/LISA-TDI/pull/58), [normal CI 53150382451](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/53150382451), [ESA CI 53150382512](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/53150382512)): light times and pseudoranges match the Python reference within 2.1e-13 s and LISA Orbits within 3.7e-11 s over one year; about 8 times faster with one worker. [Results](docs/ORBIT_CONVENTIONS.md#native-light-times-clocks-and-pseudoranges-tdi-062).
   - [ ] **TDI-06.3**: Time and memory of the spectral and sky kernels on dense grids, and precision near zeros for each channel.
+    - Implemented in [PR #59](https://github.com/guillaumeboileaupro/LISA-TDI/pull/59), CI pending: sky kernel about 3 times faster, spectral kernel 1.2 to 1.4 times; at most 141 MiB added. Isotropic response of A, E and T within 1.1e-10 of an 80-bit sum from 0.1 mHz, zeros included. No need for a GPU shown at these sizes. [Measurements](docs/PERFORMANCE.md#sky-and-spectral-kernels-on-dense-grids-tdi-063).
   - [ ] **TDI-06.4**: CUDA or ROCm, if 06.3 shows a need. Requires a machine with such a GPU.
   - [ ] **TDI-06.5**: Distributed example for Slurm or HTCondor, Linux packages and installation test.
 

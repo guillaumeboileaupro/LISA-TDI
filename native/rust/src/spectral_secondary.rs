@@ -2,7 +2,7 @@
 //! Direct finite-window covariance from continuous secondary-noise modes.
 //! The positive-frequency independent primitive weights are one-sided
 //! integrated variances, not FFT coefficients nor PSD densities.
-use crate::{Error,retarded::{DelayTable,Filter,Light,LinkResponse,visit_link_terms}};
+use crate::{Error,sky_kernel::turns,retarded::{DelayTable,Filter,Light,LinkResponse,visit_link_terms}};
 pub use gw_rust::stationary_fourier::Geometry;
 use gw_rust::stationary_fourier::{Limits,multichannel_coefficients};
 use std::f64::consts::TAU;
@@ -14,8 +14,43 @@ const DRIVERS:usize=12;
 #[derive(Clone,Copy)]
 struct Term{index:usize,offset_s:f64,weight:f64}
 
-#[inline(never)]
-fn sin_cos(x:f64)->(f64,f64){x.sin_cos()}
+// Same operations in the same order with or without AVX2, hence the same bits.
+macro_rules! wide {
+    ($name:ident, $avx2:ident, $body:ident, ($($arg:ident:$kind:ty),*)) => {
+        #[cfg(target_arch="x86_64")]
+        #[target_feature(enable="avx2")]
+        fn $avx2($($arg:$kind),*){$body($($arg),*)}
+        fn $name($($arg:$kind),*){
+            #[cfg(target_arch="x86_64")]
+            if std::arch::is_x86_feature_detected!("avx2"){
+                // SAFETY: the CPU feature was just checked.
+                unsafe{$avx2($($arg),*)};
+                return;
+            }
+            $body($($arg),*)
+        }
+    };
+}
+
+/// row += sum over samples of weight times the sample's channels.
+#[inline(always)]
+fn weighted_rows_body(samples:&[f64],weights:&[f64],row:&mut [f64]){
+    for (x,&a) in samples.chunks_exact(row.len()).zip(weights){
+        for (v,x) in row.iter_mut().zip(x){*v+=a*x;}
+    }
+}
+wide!(weighted_rows,weighted_rows_avx2,weighted_rows_body,(samples:&[f64],weights:&[f64],row:&mut [f64]));
+
+/// line += Re(a conj(column)) summed over modes, from column `from` on.
+#[inline(always)]
+fn weighted_modes_body(a:&[f64],columns:&[f64],from:usize,line:&mut [f64]){
+    let rows=from+line.len();
+    for (x,y) in a.chunks_exact(2).zip(columns.chunks_exact(2*rows)){
+        let (re,im)=y.split_at(rows);
+        for ((v,re),im) in line.iter_mut().zip(&re[from..]).zip(&im[from..]){*v+=x[0]*re+x[1]*im;}
+    }
+}
+wide!(weighted_modes,weighted_modes_avx2,weighted_modes_body,(a:&[f64],columns:&[f64],from:usize,line:&mut [f64]));
 
 // (cos, sin) of 2 pi f (index cadence), reduced modulo one cycle before
 // rounding: both product errors are recovered by fused multiply-add. The
@@ -168,29 +203,40 @@ impl<'a,'b> Side<'a,'b>{
     fn project(&mut self,f:f64,aet:bool)->Result<Vec<f64>,Error>{
         let n=self.spec.drivers;
         self.response.fill(0.);
-        // Consecutive terms mostly share one retarded epoch.
-        let mut last=(f64::NAN,(0.,0.));
+        // Consecutive terms mostly share one retarded epoch: take runs of
+        // equal epochs, and the phases of four runs at a time.
         let gain=self.filter.map(|h|h.at(f));
         let shift=self.filter.map_or(0.,|h|h.shift_hz);
-        let mut light=Light{doppler:1.,travel_s:0.};
-        for (k,t) in self.paths.iter().enumerate(){
-            if let Some(gain)=&gain{
-                if t.offset_s!=last.0 || self.light[k]!=light{
-                    light=self.light[k];
-                    let cycles=shift*light.travel_s;
-                    let phase=-TAU*f*t.offset_s-TAU*(cycles-cycles.round());
-                    if !phase.is_finite(){return Err(Error::NonFinite);}
-                    let ((s,c),(re,im))=(sin_cos(phase),gain.stretched(light.doppler)?);
-                    last=(t.offset_s,(s*re+c*im,c*re-s*im));
-                }
-            }else if t.offset_s!=last.0{
-                let phase=-TAU*f*t.offset_s;
-                if !phase.is_finite(){return Err(Error::NonFinite);}
-                last=(t.offset_s,sin_cos(phase));
+        let mut next=0;
+        while next<self.paths.len(){
+            let mut ends=[0;4];
+            let mut cycles=[0.;4];
+            let first=next;
+            let mut runs=0;
+            while runs<4 && next<self.paths.len(){
+                let epoch=self.paths[next].offset_s;
+                let light=self.light.get(next);
+                cycles[runs]=-f*epoch;
+                if let Some(light)=light{let c=shift*light.travel_s;cycles[runs]-=c-c.round();}
+                // Beyond 2^50 turns the phase is meaningless.
+                if cycles[runs].is_nan() || cycles[runs].abs()>1e15{return Err(Error::NonFinite);}
+                while next<self.paths.len() && self.paths[next].offset_s==epoch && self.light.get(next)==light{next+=1;}
+                ends[runs]=next;runs+=1;
             }
-            let (s,c)=last.1;
-            self.response[t.index]+=t.weight*c;
-            self.response[t.index+1]+=t.weight*s;
+            let (sines,cosines)=turns(cycles);
+            let mut from=first;
+            for run in 0..runs{
+                let (mut s,mut c)=(sines[run],cosines[run]);
+                if let Some(gain)=&gain{
+                    let (re,im)=gain.stretched(self.light[from].doppler)?;
+                    (s,c)=(s*re+c*im,c*re-s*im);
+                }
+                for t in &self.paths[from..ends[run]]{
+                    self.response[t.index]+=t.weight*c;
+                    self.response[t.index+1]+=t.weight*s;
+                }
+                from=ends[run];
+            }
         }
         // Paths cancel above on their own delays only. Adding the reception
         // phase to every path instead would leave uncancelled rounding that
@@ -223,9 +269,7 @@ impl<'a,'b> Side<'a,'b>{
             let samples=&self.response[s*step*width..];
             for (r,a) in self.fourier.chunks_exact(g.segment_samples).enumerate(){
                 row.fill(0.);
-                for (x,&a) in samples.chunks_exact(width).zip(a){
-                    for (v,x) in row.iter_mut().zip(x){*v+=a*x;}
-                }
+                weighted_rows(samples,a,&mut row);
                 for (c,&v) in row.iter().enumerate(){block[c*q+r]=v;}
             }
         }
@@ -419,10 +463,7 @@ pub fn covariance_modes(delays:&DelayTable<'_>,response:&LinkResponse,start_s:f6
             let from=if symmetric{i}else{0};
             let line=&mut line[from..];
             line.fill(0.);
-            for (x,y) in a.chunks_exact(2).zip(columns.chunks_exact(2*rs.rows)){
-                let (re,im)=y.split_at(rs.rows);
-                for ((v,re),im) in line.iter_mut().zip(&re[from..]).zip(&im[from..]){*v+=x[0]*re+x[1]*im;}
-            }
+            weighted_modes(a,&columns,from,line);
             let cells=i*rs.rows+from..(i+1)*rs.rows;
             for ((v,total),lost) in line.iter().zip(&mut result[cells.clone()]).zip(&mut correction[cells]){
                 let x=v-*lost;let next=*total+x;

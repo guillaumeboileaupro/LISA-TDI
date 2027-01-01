@@ -1,0 +1,377 @@
+{
+  "cpu": "Intel(R) Core(TM) i7-10850H CPU @ 2.70GHz",
+  "logical_cpus": 12,
+  "epoch_days": 30.0,
+  "sky_frequencies": 1000,
+  "sizes": {
+    "isotropic": "latitudes, longitudes",
+    "map": "nside, maps",
+    "spectral": "primitives, segments of 256 samples, frequency nodes"
+  },
+  "precision": [
+    {
+      "frequency_hz": 1e-05,
+      "tdi_zero": false,
+      "t_over_a": 1.4466760392745273e-05,
+      "relative_error": {
+        "A": 8.560974645056221e-11,
+        "E": 8.227677343856687e-12,
+        "T": 1.9634829242800835e-08
+      }
+    },
+    {
+      "frequency_hz": 0.0001,
+      "tdi_zero": false,
+      "t_over_a": 1.446681412031984e-05,
+      "relative_error": {
+        "A": 7.927731069444549e-13,
+        "E": 4.4206624449349575e-15,
+        "T": 1.1068232848226904e-10
+      }
+    },
+    {
+      "frequency_hz": 0.001,
+      "tdi_zero": false,
+      "t_over_a": 1.4482038157132518e-05,
+      "relative_error": {
+        "A": 9.277969967229268e-15,
+        "E": 1.1294733212824933e-16,
+        "T": 3.4945511365987235e-12
+      }
+    },
+    {
+      "frequency_hz": 0.01,
+      "tdi_zero": false,
+      "t_over_a": 2.7798915723989333e-05,
+      "relative_error": {
+        "A": 3.4978238243130994e-16,
+        "E": 2.9208732542614845e-16,
+        "T": 2.7455514422399472e-15
+      }
+    },
+    {
+      "frequency_hz": 0.030134293376158295,
+      "tdi_zero": true,
+      "t_over_a": 1.9844272799081994,
+      "relative_error": {
+        "A": 4.3246583342958105e-15,
+        "E": 2.3399351606340966e-15,
+        "T": 7.128425953235038e-15
+      }
+    },
+    {
+      "frequency_hz": 0.06026858675231659,
+      "tdi_zero": true,
+      "t_over_a": 2.1308281613022766,
+      "relative_error": {
+        "A": 2.3949302485835323e-12,
+        "E": 4.1605793896388534e-13,
+        "T": 1.626585376573918e-12
+      }
+    },
+    {
+      "frequency_hz": 0.09040288012847489,
+      "tdi_zero": true,
+      "t_over_a": 1.8873412458196475,
+      "relative_error": {
+        "A": 1.968265434471878e-14,
+        "E": 1.9181147147124075e-14,
+        "T": 1.920198227221958e-14
+      }
+    },
+    {
+      "frequency_hz": 0.12053717350463318,
+      "tdi_zero": true,
+      "t_over_a": 0.15551369731725403,
+      "relative_error": {
+        "A": 2.5642302326203887e-13,
+        "E": 2.5862983753630627e-13,
+        "T": 6.518016675702785e-12
+      }
+    }
+  ],
+  "runs": [
+    {
+      "kind": "isotropic",
+      "size": [
+        6,
+        12
+      ],
+      "workers": 1,
+      "wall_s": 0.06920745497336611,
+      "extra_peak_mib": 1.75390625
+    },
+    {
+      "kind": "isotropic",
+      "size": [
+        6,
+        12
+      ],
+      "workers": 4,
+      "wall_s": 0.02188383400789462,
+      "extra_peak_mib": 2.359375
+    },
+    {
+      "kind": "isotropic",
+      "size": [
+        6,
+        12
+      ],
+      "workers": 12,
+      "wall_s": 0.020023060991661623,
+      "extra_peak_mib": 3.265625
+    },
+    {
+      "kind": "isotropic",
+      "size": [
+        24,
+        48
+      ],
+      "workers": 1,
+      "wall_s": 1.0008861359965522,
+      "extra_peak_mib": 1.60546875
+    },
+    {
+      "kind": "isotropic",
+      "size": [
+        24,
+        48
+      ],
+      "workers": 4,
+      "wall_s": 0.24232482400839217,
+      "extra_peak_mib": 2.20703125
+    },
+    {
+      "kind": "isotropic",
+      "size": [
+        24,
+        48
+      ],
+      "workers": 12,
+      "wall_s": 0.1352383969933726,
+      "extra_peak_mib": 3.1875
+    },
+    {
+      "kind": "map",
+      "size": [
+        8,
+        1
+      ],
+      "workers": 1,
+      "wall_s": 0.676786235999316,
+      "extra_peak_mib": 1.03125
+    },
+    {
+      "kind": "map",
+      "size": [
+        8,
+        1
+      ],
+      "workers": 4,
+      "wall_s": 0.16954008099855855,
+      "extra_peak_mib": 1.48046875
+    },
+    {
+      "kind": "map",
+      "size": [
+        8,
+        1
+      ],
+      "workers": 12,
+      "wall_s": 0.09495338299893774,
+      "extra_peak_mib": 2.38671875
+    },
+    {
+      "kind": "map",
+      "size": [
+        16,
+        1
+      ],
+      "workers": 1,
+      "wall_s": 2.94264579800074,
+      "extra_peak_mib": 1.83203125
+    },
+    {
+      "kind": "map",
+      "size": [
+        16,
+        1
+      ],
+      "workers": 4,
+      "wall_s": 0.744219569984125,
+      "extra_peak_mib": 2.19140625
+    },
+    {
+      "kind": "map",
+      "size": [
+        16,
+        1
+      ],
+      "workers": 12,
+      "wall_s": 0.44450101398979314,
+      "extra_peak_mib": 3.375
+    },
+    {
+      "kind": "map",
+      "size": [
+        16,
+        8
+      ],
+      "workers": 1,
+      "wall_s": 3.369440988986753,
+      "extra_peak_mib": 6.19140625
+    },
+    {
+      "kind": "map",
+      "size": [
+        16,
+        8
+      ],
+      "workers": 4,
+      "wall_s": 0.8141817819850985,
+      "extra_peak_mib": 7.69140625
+    },
+    {
+      "kind": "map",
+      "size": [
+        16,
+        8
+      ],
+      "workers": 12,
+      "wall_s": 0.47431804999359883,
+      "extra_peak_mib": 8.37109375
+    },
+    {
+      "kind": "spectral",
+      "size": [
+        12,
+        24,
+        256
+      ],
+      "workers": 1,
+      "wall_s": 2.4334842700045556,
+      "extra_peak_mib": 10.046875
+    },
+    {
+      "kind": "spectral",
+      "size": [
+        12,
+        24,
+        256
+      ],
+      "workers": 4,
+      "wall_s": 0.756722587015247,
+      "extra_peak_mib": 29.1328125
+    },
+    {
+      "kind": "spectral",
+      "size": [
+        12,
+        24,
+        256
+      ],
+      "workers": 12,
+      "wall_s": 0.7502179599832743,
+      "extra_peak_mib": 29.06640625
+    },
+    {
+      "kind": "spectral",
+      "size": [
+        39,
+        24,
+        256
+      ],
+      "workers": 1,
+      "wall_s": 6.793184804002522,
+      "extra_peak_mib": 21.88671875
+    },
+    {
+      "kind": "spectral",
+      "size": [
+        39,
+        24,
+        256
+      ],
+      "workers": 4,
+      "wall_s": 2.269874289020663,
+      "extra_peak_mib": 68.6484375
+    },
+    {
+      "kind": "spectral",
+      "size": [
+        39,
+        24,
+        256
+      ],
+      "workers": 12,
+      "wall_s": 2.471404990996234,
+      "extra_peak_mib": 68.66796875
+    },
+    {
+      "kind": "spectral",
+      "size": [
+        39,
+        24,
+        512
+      ],
+      "workers": 1,
+      "wall_s": 13.102907590015093,
+      "extra_peak_mib": 21.7890625
+    },
+    {
+      "kind": "spectral",
+      "size": [
+        39,
+        24,
+        512
+      ],
+      "workers": 4,
+      "wall_s": 4.510229707986582,
+      "extra_peak_mib": 68.8203125
+    },
+    {
+      "kind": "spectral",
+      "size": [
+        39,
+        24,
+        512
+      ],
+      "workers": 12,
+      "wall_s": 4.6590882440214045,
+      "extra_peak_mib": 68.7890625
+    },
+    {
+      "kind": "spectral",
+      "size": [
+        39,
+        48,
+        256
+      ],
+      "workers": 1,
+      "wall_s": 13.277729167981306,
+      "extra_peak_mib": 26.2265625
+    },
+    {
+      "kind": "spectral",
+      "size": [
+        39,
+        48,
+        256
+      ],
+      "workers": 4,
+      "wall_s": 4.936643408989767,
+      "extra_peak_mib": 75.50390625
+    },
+    {
+      "kind": "spectral",
+      "size": [
+        39,
+        48,
+        256
+      ],
+      "workers": 12,
+      "wall_s": 4.84845249200589,
+      "extra_peak_mib": 141.37890625
+    }
+  ]
+}
