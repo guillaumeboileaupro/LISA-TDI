@@ -13,8 +13,12 @@
   - [x] **TDI-06.3**: Time and memory of the spectral and sky kernels on dense grids, and precision near zeros for each channel.
     - Completed and merged ([PR #59](https://github.com/guillaumeboileaupro/LISA-TDI/pull/59), [normal CI 53183374989](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/53183374989), [ESA CI 53183374973](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/53183374973)): sky kernel about 3 times faster, spectral kernel 1.2 to 1.4 times; at most 141 MiB added. Isotropic response of A, E and T within 1.1e-10 of an 80-bit sum from 0.1 mHz, zeros included. No need for a GPU shown at these sizes. [Measurements](docs/PERFORMANCE.md#sky-and-spectral-kernels-on-dense-grids-tdi-063).
   - [ ] **TDI-06.4**: CUDA or ROCm, if 06.3 shows a need. Requires a machine with such a GPU.
-  - [ ] **TDI-06.5**: Distributed example for Slurm or HTCondor, Linux packages and installation test.
-    - Implemented in [PR #60](https://github.com/guillaumeboileaupro/LISA-TDI/pull/60), CI pending: wheels for Python 3.10 to 3.13 installed and checked in clean environments, glibc 2.28 included; sampled TDI split in 6 tasks by a real one-node Slurm and HTCondor, identical to one task. Not tested on a cluster. [Use and limits](docs/PERFORMANCE.md#slurm-htcondor-and-linux-packages-tdi-065).
+  - [x] **TDI-06.5**: Distributed example for Slurm or HTCondor, Linux packages and installation test.
+    - Completed and merged ([PR #60](https://github.com/guillaumeboileaupro/LISA-TDI/pull/60), [CI 53185635311](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/53185635311)): wheels for Python 3.10 to 3.13 installed and checked in clean environments, glibc 2.28 included; sampled TDI split in 6 tasks by a real one-node Slurm and HTCondor, identical to one task. Not tested on a cluster. [Use and limits](docs/PERFORMANCE.md#slurm-htcondor-and-linux-packages-tdi-065).
+  - [ ] **TDI-06.6**: Sampled strain response in blocks, with bounded memory: about 500 bytes per sample now.
+  - [ ] **TDI-06.7**: Rust form of the ranging and laser noise product (`ranging_laser_csd`).
+
+The native production gate is still open: see [what is missing](docs/ACCEPTANCE.md#native-production-gate-tdi-06).
 
 TDI-01 to TDI-05 were reviewed against the specification on 2027-01-01: see the [acceptance review](docs/ACCEPTANCE.md).
 
