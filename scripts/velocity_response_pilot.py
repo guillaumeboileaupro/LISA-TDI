@@ -15,7 +15,7 @@ import time
 import lal
 import lalsimulation
 import numpy as np
-from gw_constants import C_M_S
+from gw_constants import C_M_S, LISA_NOMINAL_ARM_M
 from lisa_tdi.broadband import SampledStrain, xyz_strain_response
 from lisa_tdi.channel_basis import xyz_to_aet_matrix
 from lisa_tdi.equal_arm_noise import symmetric_noise_psd
@@ -32,7 +32,7 @@ BAND_HZ = (1e-4,.02)
 MASS,DISTANCE_MPC = 5e6,6800.  # redshifted total mass; luminosity distance near z = 1
 SPIN,INCLINATION,PSI = .7,np.pi/6,np.pi/4
 DAYS,NSIDE = (30,121),2
-ARM_S = 2.5e9/C_M_S
+ARM_S = LISA_NOMINAL_ARM_M/C_M_S
 
 
 def waveform(mass):
