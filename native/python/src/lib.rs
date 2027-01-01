@@ -61,6 +61,7 @@ fn lisa_tdi_native(module: &Bound<'_,PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(sky_maps_covariance,module)?)?;
     module.add_function(wrap_pyfunction!(sampled_michelson_block,module)?)?;
     module.add_function(wrap_pyfunction!(sampled_eta_block,module)?)?;
+    module.add_function(wrap_pyfunction!(broadband::strain_response_block,module)?)?;
     module.add_function(wrap_pyfunction!(sampled_michelson_tap_plan,module)?)?;
     module.add_function(wrap_pyfunction!(sampled_secondary_tap_plan,module)?)?;
     module.add_function(wrap_pyfunction!(spectral_secondary::secondary_mode_covariance,module)?)?;

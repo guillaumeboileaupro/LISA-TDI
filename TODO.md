@@ -15,7 +15,8 @@
   - [ ] **TDI-06.4**: CUDA or ROCm, if 06.3 shows a need. Requires a machine with such a GPU.
   - [x] **TDI-06.5**: Distributed example for Slurm or HTCondor, Linux packages and installation test.
     - Completed and merged ([PR #60](https://github.com/guillaumeboileaupro/LISA-TDI/pull/60), [CI 53185635311](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/53185635311)): wheels for Python 3.10 to 3.13 installed and checked in clean environments, glibc 2.28 included; sampled TDI split in 6 tasks by a real one-node Slurm and HTCondor, identical to one task. Not tested on a cluster. [Use and limits](docs/PERFORMANCE.md#slurm-htcondor-and-linux-packages-tdi-065).
-  - [ ] **TDI-06.6**: Sampled strain response in blocks, with bounded memory: about 500 bytes per sample now.
+  - [ ] **TDI-06.6**: Sampled strain response in blocks, with bounded memory.
+    - Implemented in [PR #62](https://github.com/guillaumeboileaupro/LISA-TDI/pull/62), CI pending: 50 bytes per sample instead of about 500, for 1,048,576 samples; any split gives the same bits. [Measurements](docs/PERFORMANCE.md#sampled-strain-response-in-blocks-tdi-066).
   - [ ] **TDI-06.7**: Rust form of the ranging and laser noise product (`ranging_laser_csd`).
 
 The native production gate is still open: see [what is missing](docs/ACCEPTANCE.md#native-production-gate-tdi-06).

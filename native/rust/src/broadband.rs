@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Native moving-arm two-polarization response; bounded worker memory.
-use crate::{cross,dot,finite,unit,Error,C_M_S};
+use crate::{cross,dot,unit,Error,C_M_S};
 use crate::orbit::{Constellation,LightCone,Vector};
 use crate::retarded::paths;
 use std::thread;
@@ -13,52 +13,64 @@ pub struct SampledStrain {
     dt:f64,
     coeff:Vec<Coeff>,
     /// Integral of whole cells in units of the cadence, for `mean`.
-    cumulative:Vec<Pair>,
+    integral:Vec<Pair>,
+    /// Index of the first cell held, and number of cells of the whole record.
+    first:usize,
+    cells:usize,
 }
 
 fn finite_pair(x:Pair)->bool{x.iter().all(|v|v.is_finite())}
 
 impl SampledStrain {
     pub fn new(h:&[Pair],start:f64,dt:f64,derivatives:Option<&[Pair]>)->Result<Self,Error>{
+        Self::window(h,start,dt,derivatives,0,h.len())
+    }
+    /// Part of a record of `total` samples; `h` starts at sample `origin`.
+    /// Results are those of the whole record bit for bit. A query that needs
+    /// other samples of the record gives `Error::Window`.
+    pub fn window(h:&[Pair],start:f64,dt:f64,derivatives:Option<&[Pair]>,
+            origin:usize,total:usize)->Result<Self,Error>{
         let n=h.len();
-        if n<3 || !start.is_finite() || !dt.is_finite() || dt<=0.
-            || !h.iter().all(|&x|finite_pair(x)){return Err(Error::InvalidInput);}
-        let generated;
-        let m=match derivatives{
-            Some(m)=>{
-                if m.len()!=n || !m.iter().all(|&x|finite_pair(x)){return Err(Error::InvalidInput);}
-                m
-            }
-            None=>{
-                generated=(0..n).map(|i|std::array::from_fn(|j|{
-                    // Second-order one-sided endpoint and centered interior
-                    // differences, grouping differences to avoid DC cancellation.
-                    if i==0 {(3.*(h[1][j]-h[0][j])-(h[2][j]-h[1][j]))/(2.*dt)}
-                    else if i==n-1 {(3.*(h[i][j]-h[i-1][j])-(h[i-1][j]-h[i-2][j]))/(2.*dt)}
-                    else {(h[i+1][j]-h[i-1][j])/(2.*dt)}
-                })).collect::<Vec<Pair>>();
-                &generated
-            }
-        };
-        let mut coeff=Vec::with_capacity(n-1);
-        for i in 0..n-1{
-            let b=m[i].map(|v|dt*v);
+        if n<3 || total<n || origin>total-n || !start.is_finite() || !dt.is_finite() || dt<=0.
+            || !h.iter().all(|&x|finite_pair(x))
+            || derivatives.is_some_and(|m|m.len()!=n || !m.iter().all(|&x|finite_pair(x))){
+            return Err(Error::InvalidInput);
+        }
+        let (head,tail)=(origin==0,origin+n==total);
+        let slope=|i:usize|->Pair{match derivatives{
+            Some(m)=>m[i],
+            None=>std::array::from_fn(|j|{
+                // Second-order one-sided endpoint and centered interior
+                // differences, grouping differences to avoid DC cancellation.
+                if i==0 {(3.*(h[1][j]-h[0][j])-(h[2][j]-h[1][j]))/(2.*dt)}
+                else if i==n-1 {(3.*(h[i][j]-h[i-1][j])-(h[i-1][j]-h[i-2][j]))/(2.*dt)}
+                else {(h[i+1][j]-h[i-1][j])/(2.*dt)}
+            }),
+        }};
+        // An estimated derivative inside the record needs both neighbours.
+        let low=usize::from(derivatives.is_none() && !head);
+        let high=n-1-usize::from(derivatives.is_none() && !tail);
+        let size=high.saturating_sub(low);
+        let (mut coeff,mut integral)=(Vec::new(),Vec::new());
+        coeff.try_reserve_exact(size).map_err(|_|Error::Allocation)?;
+        integral.try_reserve_exact(size).map_err(|_|Error::Allocation)?;
+        for i in low..high{
+            let (left,right)=(slope(i),slope(i+1));
+            let b=left.map(|v|dt*v);
             let d=std::array::from_fn::<_,2,_>(|j|h[i+1][j]-h[i][j]);
-            let c=std::array::from_fn(|j|3.*d[j]-2.*b[j]-dt*m[i+1][j]);
-            let e=std::array::from_fn(|j|-2.*d[j]+b[j]+dt*m[i+1][j]);
+            let c=std::array::from_fn(|j|3.*d[j]-2.*b[j]-dt*right[j]);
+            let e=std::array::from_fn(|j|-2.*d[j]+b[j]+dt*right[j]);
             let row=[h[i],b,c,e];
-            if !row.iter().all(|&x|finite_pair(x)){return Err(Error::NonFinite);}
+            let whole:Pair=std::array::from_fn(|p|h[i][p]+b[p]/2.+c[p]/3.+e[p]/4.);
+            if !row.iter().all(|&x|finite_pair(x)) || !finite_pair(whole){return Err(Error::NonFinite);}
             coeff.push(row);
+            integral.push(whole);
         }
-        let mut cumulative=Vec::with_capacity(n);
-        let mut sum=[0.;2];
-        cumulative.push(sum);
-        for k in &coeff{
-            sum=std::array::from_fn(|p|sum[p]+(k[0][p]+k[1][p]/2.+k[2][p]/3.+k[3][p]/4.));
-            cumulative.push(sum);
-        }
-        if !finite_pair(sum){return Err(Error::NonFinite);}
-        Ok(Self{start,dt,coeff,cumulative})
+        Ok(Self{start,dt,coeff,integral,first:origin+low,cells:total-1})
+    }
+    /// Position in `coeff` of a cell of the record.
+    fn cell(&self,i:usize)->Result<usize,Error>{
+        i.checked_sub(self.first).filter(|&i|i<self.coeff.len()).ok_or(Error::Window)
     }
     pub(crate) fn start(&self)->f64{self.start}
     /// Mean of the interpolant over [right-duration,right]; h(right) at zero
@@ -67,20 +79,21 @@ impl SampledStrain {
         let q=(right-self.start)/self.dt;
         let d=duration/self.dt;
         let left=q-d;
-        let n=self.coeff.len();
+        let n=self.cells;
         if !q.is_finite() || !d.is_finite() || d<0. || left<0. || q>n as f64{
             return Ok(None);
         }
         let i=(q as usize).min(n-1);
         let j=(left as usize).min(n-1);
         let (u,v)=(q-i as f64,left-j as f64);
+        let (ci,cj)=(self.cell(i)?,self.cell(j)?);
         let average=|k:&Coeff,x:f64,y:f64,p:usize|k[0][p]+k[1][p]*(x+y)/2.
             +k[2][p]*(x*x+x*y+y*y)/3.+k[3][p]*(x+y)*(x*x+y*y)/4.;
-        let mean=std::array::from_fn(|p|if i==j{average(&self.coeff[i],u,v,p)}else{
+        let mean=std::array::from_fn(|p|if i==j{average(&self.coeff[ci],u,v,p)}else{
             // Lengths of the partial and whole cells, never a small difference.
             let length=u+(i-j-1) as f64+(1.-v);
-            (u*average(&self.coeff[i],u,0.,p)+(1.-v)*average(&self.coeff[j],1.,v,p)
-                +(self.cumulative[i][p]-self.cumulative[j+1][p]))/length
+            let whole=self.integral[cj+1..ci].iter().map(|x|x[p]).sum::<f64>();
+            (u*average(&self.coeff[ci],u,0.,p)+(1.-v)*average(&self.coeff[cj],1.,v,p)+whole)/length
         });
         if !finite_pair(mean){return Err(Error::NonFinite);}
         Ok(Some(mean))
@@ -91,7 +104,7 @@ impl SampledStrain {
         let q=(right-self.start)/self.dt;
         let d=duration/self.dt;
         let left=q-d;
-        let n=self.coeff.len();
+        let n=self.cells;
         if !q.is_finite() || !d.is_finite() || d<0. || left<0. || q>n as f64{
             return Ok(None);
         }
@@ -99,7 +112,7 @@ impl SampledStrain {
         let j=(left as usize).min(n-1);
         let u=q-i as f64;
         let v=left-j as f64;
-        let c=&self.coeff[i]; let a=&self.coeff[j];
+        let c=&self.coeff[self.cell(i)?]; let a=&self.coeff[self.cell(j)?];
         let secant=|k:&Coeff,x:f64,y:f64,p:usize|k[1][p]+k[2][p]*(x+y)+k[3][p]*(x*x+x*y+y*y);
         let eval=|k:&Coeff,x:f64,p:usize|((k[3][p]*x+k[2][p])*x+k[1][p])*x+k[0][p];
         let mean=std::array::from_fn(|p|{
@@ -246,6 +259,29 @@ mod tests{
         }
         assert!(s.mean_derivative(3.1,0.1).unwrap().is_none());
         assert!(s.mean_derivative(-3.,0.1).unwrap().is_none());
+    }
+    #[test]
+    fn windows_change_no_bit_and_report_missing_samples(){
+        let h=(0..60).map(|i|[(i as f64*0.7).sin(),(i as f64*0.3).cos()]).collect::<Vec<_>>();
+        let m=(0..60).map(|i|[(i as f64*0.7).cos(),(i as f64*0.3).sin()]).collect::<Vec<_>>();
+        for derivatives in [None,Some(&m[..])]{
+            let whole=SampledStrain::new(&h,-7.,0.3,derivatives).unwrap();
+            for (a,b) in [(0,25),(20,45),(37,60)]{
+                let part=SampledStrain::window(&h[a..b],-7.,0.3,derivatives.map(|m|&m[a..b]),a,60).unwrap();
+                for (x,y) in [(15.3,0.),(15.3,14.2),(3.1,3.1),(30.9,0.5),(40.7,13.),(59.,17.5),(59.1,1.),(0.2,0.5)]{
+                    let (q,d)=(-7.+0.3*x,0.3*y);
+                    for f in [SampledStrain::mean,SampledStrain::mean_derivative]{
+                        let expected=f(&whole,q,d).unwrap();
+                        let inside=x-y>=a as f64+1. && x<=b as f64-2.;
+                        match f(&part,q,d){
+                            Ok(v)=>assert_eq!(v.map(|v|v.map(f64::to_bits)),expected.map(|v|v.map(f64::to_bits))),
+                            Err(e)=>assert!(e==Error::Window && !inside && expected.is_some()),
+                        }
+                    }
+                }
+            }
+        }
+        assert!(SampledStrain::window(&h,0.,1.,None,1,60).is_err());
     }
     #[test]
     fn exact_quadratic_with_estimated_derivatives(){

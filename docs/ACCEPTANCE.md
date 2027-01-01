@@ -85,30 +85,13 @@ Status on 2027-01-01: **open**. Each criterion of the gate in [TODO.md](../TODO.
 | Angular and broadband kernels in Rust | Done | Isotropic, sky maps, sampled strain, velocity corrections, stochastic sky |
 | Python reference, explicit binding, no fallback | Done | Native tests are mandatory in CI (`LISA_TDI_REQUIRE_NATIVE`) |
 | Complex XYZ and AET, support masks | Done | `test_native_sky`, `test_native_broadband`, `test_native_retarded` |
-| Errors near zeros, per channel | Done | 80-bit sum for the sky (TDI-06.3), `near_null_pilot.py` for the spectral kernel; sampled strain below |
+| Errors near zeros, per channel | Done | 80-bit sum for the sky (TDI-06.3), `near_null_pilot.py` for the spectral kernel, `sampled_strain_pilot.py` for sampled strain |
 | Parallel CPU | Done | Same bits for any worker count ([measurements](PERFORMANCE.md)) |
-| Bounded memory | **Partial** | Sampled TDI, sky and spectral kernels are measured. Sampled strain uses about 500 bytes per sample |
+| Bounded memory | Done | Sampled TDI (TDI-06.1), sky and spectral kernels (TDI-06.3), sampled strain (TDI-06.6) |
 | Linux build | Done | Wheels and installation test (TDI-06.5) |
 | Distributed execution | **Partial** | Slurm and HTCondor on one node (TDI-06.5); no cluster, and no run through GW-Compute |
 | CUDA or ROCm | **Open** | Never run. No need shown at the sizes measured (TDI-06.3) |
 | All production kernels in Rust | **Partial** | `ranging_laser_csd` exists in Python only |
-
-### Sampled strain response
-
-TDI-2, 4 Hz, ESA orbits at day 30, white noise, i7-10850H, single runs:
-
-| Samples | Backend | Workers | Time | Memory added per sample |
-|---:|---|---:|---:|---:|
-| 16,384 | Python | 1 | 4.2 s | 788 bytes |
-| 16,384 | Rust | 1 | 0.57 s | 462 bytes |
-| 262,144 | Rust | 1 | 7.8 s | 496 bytes |
-| 262,144 | Rust | 4 | 2.4 s | 514 bytes |
-| 262,144 | Rust | 12 | 1.5 s | 513 bytes |
-
-The binding still passes Python lists, as sampled TDI did before TDI-06.1. A year at
-4 Hz would need about 63 GB. Rust and Python agree for harmonic waves within 7e-7 of
-each channel's RMS at 0.1 mHz, 1 mHz and the first and third TDI zeros, and within
-4e-6 at the second zero.
 
 ### Modules without a Rust form
 
@@ -120,7 +103,6 @@ each channel's RMS at 0.1 mHz, 1 mHz and the first and third TDI zeros, and with
 
 ### To close the gate
 
-1. TDI-06.6: sampled strain response in blocks, with bounded memory.
-2. TDI-06.7: Rust form of the ranging and laser noise product.
-3. TDI-06.4: run on a CUDA or ROCm machine, or decide that no GPU is required.
-4. One run of the distributed example on a real cluster.
+1. TDI-06.7: Rust form of the ranging and laser noise product.
+2. TDI-06.4: run on a CUDA or ROCm machine, or decide that no GPU is required.
+3. One run of the distributed example on a real cluster.

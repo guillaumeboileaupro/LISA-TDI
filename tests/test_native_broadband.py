@@ -1,14 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-only
 import importlib.util
 import os
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
 from lisa_tdi.broadband import SampledStrain, link_strain_response, xyz_strain_response
 from lisa_tdi.ephemeris import C_M_S, GeometricDelays, HermiteOrbit
+from lisa_tdi import native_broadband
 from lisa_tdi.native_broadband import (NativeGeometry, NativeStrain,
-    link_strain_response_native, xyz_strain_response_native)
+    link_strain_response_native, link_velocity_correction_native,
+    xyz_strain_response_native, xyz_velocity_correction_native)
 from lisa_tdi.optical_links import LINKS
 from lisa_tdi.plane_wave import PolarizationFrame, xyz_response
 
@@ -113,3 +118,51 @@ class NativeBroadbandTests(unittest.TestCase):
         np.testing.assert_array_equal(y.values,0.)
         with self.assertRaises(ValueError):
             link_strain_response_native([100],geometry=g,frame=frame,strain=s,workers=0)
+
+    def test_blocks_splits_and_memory_map_change_no_bit(self):
+        _,geometry=geometries()
+        frame=PolarizationFrame([1,0,0],[0,1,0],[0,0,1])
+        rng=np.random.default_rng(66)
+        h,dh=rng.normal(size=(2,2400,2))
+        # The record starts and stops inside the times: both edges are tested.
+        config=dict(start_s=-20.,cadence_s=.1)
+        t=np.arange(0.,300.,.37)
+        kw=dict(geometry=geometry,frame=frame)
+        calls=[link_strain_response_native,link_velocity_correction_native,
+               lambda *a,**k:xyz_strain_response_native(*a,generation=2,**k),
+               lambda *a,**k:xyz_velocity_correction_native(*a,generation=1,**k)]
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/"strain.f64"
+            h.tofile(path)
+            mapped=np.memmap(path,dtype=float,mode="r",shape=h.shape)
+            for derivatives in (None,dh):
+                strain=NativeStrain(h,derivatives=derivatives,**config)
+                for call in calls:
+                    whole=call(t,strain=strain,**kw)
+                    self.assertTrue(whole.valid.any() and not whole.valid.all())
+                    parts=np.concatenate([call(x,strain=strain,workers=2,**kw).values for x in (t[:101],t[101:])])
+                    self.assertEqual(whole.values.tobytes(),parts.tobytes())
+                    with mock.patch.object(native_broadband,"BLOCK_TIMES",97), \
+                            mock.patch.object(native_broadband,"BLOCK_SAMPLES",1500):
+                        small=call(t,strain=NativeStrain(mapped,derivatives=derivatives,**config),**kw)
+                    self.assertEqual(whole.values.tobytes(),small.values.tobytes())
+                    shuffled=rng.permutation(len(t))
+                    np.testing.assert_array_equal(call(t[shuffled],strain=strain,**kw).values,whole.values[shuffled])
+            del mapped
+
+    def test_short_first_window_is_widened(self):
+        _,geometry=geometries()
+        frame=PolarizationFrame([1,0,0],[0,1,0],[0,0,1])
+        strain=NativeStrain(np.random.default_rng(1).normal(size=(4000,2)),start_s=-100,cadence_s=.1)
+        config=dict(geometry=geometry,frame=frame,strain=strain,generation=2)
+        t=np.arange(0.,200.,3.)
+        expected=xyz_strain_response_native(t,**config).values
+        window,seen=native_broadband._window,[]
+
+        def short(strain,geometry,frame,times,links,margin_s):
+            seen.append(margin_s)
+            return window(strain,geometry,frame,times,links,margin_s-60)
+        with mock.patch.object(native_broadband,"_window",short):
+            actual=xyz_strain_response_native(t,**config).values
+        self.assertGreater(len(seen),1)
+        self.assertEqual(expected.tobytes(),actual.tobytes())
