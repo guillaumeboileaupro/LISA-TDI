@@ -25,6 +25,7 @@ on:
       - "scripts/velocity_response_pilot.py"
       - "scripts/orbit_convention_pilot.py"
       - "scripts/segment_spectra_pilot.py"
+      - "scripts/static_link_noise_pilot.py"
       - "src/lisa_tdi/segment_spectra.py"
       - "src/lisa_tdi/velocity_response.py"
       - "src/lisa_tdi/relativistic.py"
@@ -60,6 +61,11 @@ permissions:
 jobs:
   geometric-pilot:
     runs-on: ubuntu-latest
+    # Same setup, then half of the checks each: one job came within 70 s of the limit.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [covariance, laser-and-signal]
     timeout-minutes: 30
     env:
       OPENBLAS_NUM_THREADS: "1"
@@ -82,68 +88,101 @@ jobs:
             file="trajectory_out_mida-20deg_cw_sg-2nmss_may_launch_lisa${sc}.oem"
             curl --fail --location --max-time 60 --max-filesize 1048576 "$base/$file" --output "$RUNNER_TEMP/esa-orbits/$file"
           done
+      - name: Build the native extension
+        run: python -m pip install ./native/python
       - name: Check retarded laser cancellation
-        run: |
-          python -m pip install ./native/python
-          python scripts/moving_arm_laser_pilot.py "$RUNNER_TEMP/esa-orbits" --native
+        if: matrix.part == 'covariance'
+        run: python scripts/moving_arm_laser_pilot.py "$RUNNER_TEMP/esa-orbits" --native
       - name: Check native stationary equal-arm secondary noise
+        if: matrix.part == 'covariance'
         run: python scripts/secondary_noise_pilot.py --noise-workers 4
+      - name: Compare time-domain static link noise with the analytic CSD
+        if: matrix.part == 'covariance'
+        run: python scripts/static_link_noise_pilot.py --realizations 16
       - name: Check native moving secondary noise and spectral closure
+        if: matrix.part == 'covariance'
         run: python scripts/moving_arm_secondary_pilot.py "$RUNNER_TEMP/esa-orbits" --noise-workers 4 --compare-noise-reference
       - name: Qualify finite moving secondary-noise covariance
+        if: matrix.part == 'covariance'
         run: python scripts/finite_secondary_covariance_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Qualify split carrier eta covariance
+        if: matrix.part == 'covariance'
         run: python scripts/split_carrier_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Qualify near-null band precision
+        if: matrix.part == 'covariance'
         run: python scripts/near_null_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Qualify block-banded likelihood
+        if: matrix.part == 'covariance'
         run: python scripts/block_band_pilot.py "$RUNNER_TEMP/esa-orbits" --workers 4 --record-days 0.25
       - name: Qualify block-banded likelihood of the full carrier model
+        if: matrix.part == 'covariance'
         run: python scripts/full_model_band_pilot.py "$RUNNER_TEMP/esa-orbits" --workers 4 --record-days 0.1
       - name: Measure the bandwidth needed for one day
+        if: matrix.part == 'covariance'
         run: python scripts/day_band_pilot.py "$RUNNER_TEMP/esa-orbits" --workers 4
       - name: Measure laser noise left by ranging errors
+        if: matrix.part == 'laser-and-signal'
         run: python scripts/ranging_error_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Compare free and locked lasers under ranging errors
+        if: matrix.part == 'laser-and-signal'
         run: python scripts/laser_locking_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Measure laser noise left by onboard filters
+        if: matrix.part == 'laser-and-signal'
         run: python scripts/onboard_filter_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Measure laser noise folded by the telemetry sampling
+        if: matrix.part == 'laser-and-signal'
         run: python scripts/aliasing_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Measure random ranging noise times laser noise
+        if: matrix.part == 'laser-and-signal'
         run: python scripts/ranging_noise_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Send glitches through TDI
+        if: matrix.part == 'laser-and-signal'
         run: python scripts/glitch_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Measure glitch signal-to-noise ratio and noise-level bias
+        if: matrix.part == 'laser-and-signal'
         run: python scripts/glitch_snr_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Check directional signal and mixed complex CSD
+        if: matrix.part == 'laser-and-signal'
         run: python scripts/moving_arm_signal_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Check broadband and full isotropic response
+        if: matrix.part == 'laser-and-signal'
         run: |
           python scripts/directional_response_pilot.py "$RUNNER_TEMP/esa-orbits" --native
       - name: Qualify multipole response and HEALPix resolution
+        if: matrix.part == 'laser-and-signal'
         run: python scripts/sky_map_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Qualify independent broadband SGWB sky draws
+        if: matrix.part == 'laser-and-signal'
         run: python scripts/stochastic_sky_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Check SGWB numerical convergence along the orbit
+        if: matrix.part == 'laser-and-signal'
         run: python scripts/sgwb_convergence_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Compare theory, periodogram and Welch CSDs along the orbit
+        if: matrix.part == 'laser-and-signal'
         run: python scripts/segment_spectra_pilot.py "$RUNNER_TEMP/esa-orbits" --realizations 1
       - name: Compose independent SGWB, noise and mixed observations
+        if: matrix.part == 'laser-and-signal'
         run: python scripts/signal_noise_mixture_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Compare foreground and mixture CSDs along the orbit
+        if: matrix.part == 'laser-and-signal'
         run: python scripts/galactic_foreground_pilot.py "$RUNNER_TEMP/esa-orbits" --realizations 16
       - name: Install independent response reference
+        if: matrix.part == 'laser-and-signal'
         run: python -m pip install -r requirements-reference.txt
       - name: Search constant frequency plans for two locking configurations
+        if: matrix.part == 'laser-and-signal'
         run: python scripts/frequency_plan_pilot.py "$RUNNER_TEMP/esa-orbits" --configurations N1-12 N3-12
       - name: Compare DDPC links and PyTDI-1 and PyTDI-2
+        if: matrix.part == 'laser-and-signal'
         run: python scripts/external_response_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Compare directional maps with the external reference on two epochs
+        if: matrix.part == 'laser-and-signal'
         run: python scripts/external_map_pilot.py "$RUNNER_TEMP/esa-orbits" --days 0 183
       - name: Measure velocity corrections for a loud black-hole binary
+        if: matrix.part == 'laser-and-signal'
         run: python -W ignore scripts/velocity_response_pilot.py "$RUNNER_TEMP/esa-orbits" --days 30 --nside 1
       - name: Retrieve hourly and TDB ESA orbit files
+        if: matrix.part == 'laser-and-signal'
         run: |
           set -euo pipefail
           base="https://raw.githubusercontent.com/esa/lisa-orbit-files/bf87d559f67c5ac65a32418471a9a9d41012a166"
@@ -155,4 +194,5 @@ jobs:
             curl --fail --location --max-time 300 --max-filesize 33554432 "$base/soc_requests/tcb_time_scale/mida-20deg/${name}_lisa${sc}_step_1hour.oem" --output "$RUNNER_TEMP/esa-simulator/lisa${sc}.oem"
           done
       - name: Compare orbit conventions and relativistic delays with LISA Orbits
+        if: matrix.part == 'laser-and-signal'
         run: python -W ignore scripts/orbit_convention_pilot.py "$RUNNER_TEMP/esa-orbits" "$RUNNER_TEMP/esa-tdb" "$RUNNER_TEMP/esa-hourly" "$RUNNER_TEMP/esa-simulator"

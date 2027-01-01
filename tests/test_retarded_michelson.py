@@ -56,6 +56,34 @@ class TestRetardedMichelson(unittest.TestCase):
         np.testing.assert_allclose(abs(first[:,0,3]),2*np.pi*f*b,rtol=1e-12,atol=0)
         np.testing.assert_allclose(abs(second[:,0,3]),(2*np.pi*f)**2*b*(a+b),rtol=1e-12,atol=0)
 
+    def test_sampled_cross_spectra_and_transfer_zeros(self):
+        """One full period of link modes: no window leakage, exact zero bins."""
+        from gw_core.contracts import SampleAxis
+        from gw_core.periodogram import Observable, periodogram
+        n,fs,lead = 1024,2.,160
+        f = np.fft.rfftfreq(n,1/fs)
+        bins = np.arange(4,80)
+        rng = np.random.default_rng(5)
+        c = np.zeros((len(f),6),complex)
+        c[bins] = rng.normal(size=(len(bins),6))+1j*rng.normal(size=(len(bins),6))
+        x = np.fft.irfft(c,n=n,axis=0)[np.arange(-lead,n+24)%n]
+        zero = n/fs/(4*15)
+        for tau in (np.full(6,zero),np.array([8.1,8.2,8.4,8.3,8.5,8.6])):
+            table = TabulatedDelays(np.array([-200.,n/fs+20]),np.tile(tau,(2,1)),np.zeros((2,6)))
+            for generation in (1,2):
+                r = michelson_xyz(x,start_s=-lead/fs,cadence_s=1/fs,delays=table,generation=generation,
+                                  observable=Measurement.FRACTIONAL_FREQUENCY,degree=31)
+                p = periodogram(r.xyz[lead:lead+n],SampleAxis(fs,n),("X","Y","Z"),
+                                Observable.FRACTIONAL_FREQUENCY).spectrum.values[bins]
+                y = np.einsum("fij,fj->fi",static_michelson_transfer(f[bins],tau,generation=generation),c[bins])
+                expected = 2/(fs*n)*y[:,:,None]*y[:,None,:].conj()
+                np.testing.assert_allclose(p,expected,rtol=0,atol=1e-10*abs(expected).max())
+                self.assertGreater(abs(p.imag).max(),.1*abs(p).max())
+                if np.ptp(tau)==0:
+                    at_zero = bins%(15 if generation==2 else 30)==0
+                    self.assertGreaterEqual(at_zero.sum(),2)
+                    self.assertLess(abs(p[at_zero]).max(),1e-18*abs(p).max())
+
     def test_interpolation_convergence_in_band(self):
         n = 256
         omega = 2*np.pi*.16
