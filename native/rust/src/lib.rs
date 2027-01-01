@@ -37,6 +37,8 @@ pub enum Error {
     Worker,
     NonFinite,
     NotPositive,
+    /// Samples of the record outside the window held in memory are needed.
+    Window,
 }
 
 fn dot(a: [f64;3], b: [f64;3]) -> f64 {

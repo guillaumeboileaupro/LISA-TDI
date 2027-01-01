@@ -115,6 +115,36 @@ segments between more workers or tasks comes before a GPU version.
 - The 80-bit sum checks arithmetic only, not paths or angular resolution.
 - One epoch. The full 57-noise model and the day-long band were not timed here.
 
+## Sampled strain response in blocks (TDI-06.6)
+
+`link_strain_response_native`, `xyz_strain_response_native` and the two velocity
+corrections process at most 65,536 times together. Each block reads only the strain
+samples it needs, so the strain can be a `numpy.memmap` larger than memory. Give a part
+of the times to share the work between tasks: the values are the same bit for bit.
+
+`NativeStrain` no longer copies its arrays. Do not change them while it is in use.
+
+`scripts/sampled_strain_pilot.py`, ESA CReMA orbits, day 30, 4 Hz, TDI-2:
+
+| Samples | Backend | 1 worker | 4 workers | 12 workers | Memory added per sample |
+|---:|---|---:|---:|---:|---:|
+| 16,384 | Python | 2.2 s | | | 540 bytes |
+| 16,384 | Rust | 0.48 s | | | 256 bytes |
+| 262,144 | Rust | 7.3 s | 1.9 s | 1.3 s | 91 bytes |
+| 1,048,576 | Rust | 29.4 s | 8.1 s | 5.0 s | 50 bytes |
+
+The fixed size of a block explains the larger figures of short records. Of the 50 bytes,
+43 are the result, its validity and the strain pages read from disk. Before, 262,144
+samples took about 500 bytes per sample, and 1.5 s with 12 workers.
+
+Results are bit-identical to the previous version for the leading-order response, and
+within 5e-19 for the velocity corrections (values near 5e-4). Rust and Python
+agree within 6e-7 of each channel's RMS at 0.1 mHz, 1 mHz and the first and third TDI
+zeros, and within 4e-6 at the second zero. [Measurements](results/sampled-strain-crema.json).
+
+Limits: single runs on one machine, one epoch, white noise. The moving stochastic sky
+(`MovingSkyProjector`) keeps its own geometry cache, limited by `max_geometry_bytes`.
+
 ## Slurm, HTCondor and Linux packages (TDI-06.5)
 
 ### Build and install
