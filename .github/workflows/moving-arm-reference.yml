@@ -24,6 +24,8 @@ on:
       - "scripts/external_map_pilot.py"
       - "scripts/velocity_response_pilot.py"
       - "scripts/orbit_convention_pilot.py"
+      - "scripts/segment_spectra_pilot.py"
+      - "src/lisa_tdi/segment_spectra.py"
       - "src/lisa_tdi/velocity_response.py"
       - "src/lisa_tdi/relativistic.py"
       - "native/rust/src/velocity.rs"
@@ -125,6 +127,8 @@ jobs:
         run: python scripts/stochastic_sky_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Check SGWB numerical convergence along the orbit
         run: python scripts/sgwb_convergence_pilot.py "$RUNNER_TEMP/esa-orbits"
+      - name: Compare theory, periodogram and Welch CSDs along the orbit
+        run: python scripts/segment_spectra_pilot.py "$RUNNER_TEMP/esa-orbits" --realizations 1
       - name: Compose independent SGWB, noise and mixed observations
         run: python scripts/signal_noise_mixture_pilot.py "$RUNNER_TEMP/esa-orbits"
       - name: Compare foreground and mixture CSDs along the orbit
