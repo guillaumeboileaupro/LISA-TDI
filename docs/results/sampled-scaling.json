@@ -1,0 +1,249 @@
+{
+  "cpu": "Intel(R) Core(TM) i7-10850H CPU @ 2.70GHz",
+  "logical_cpus": 12,
+  "cadence_s": 0.25,
+  "generation": 2,
+  "degree": 15,
+  "runs": [
+    {
+      "step": "eta",
+      "backend": "python",
+      "samples": 65536,
+      "workers": 1,
+      "wall_s": 0.10271911000018008,
+      "extra_bytes_per_sample": 388.75,
+      "output_bytes_per_sample": 48
+    },
+    {
+      "step": "eta",
+      "backend": "native",
+      "samples": 65536,
+      "workers": 1,
+      "wall_s": 0.07394087201100774,
+      "extra_bytes_per_sample": 402.875,
+      "output_bytes_per_sample": 48
+    },
+    {
+      "step": "eta",
+      "backend": "native",
+      "samples": 65536,
+      "workers": 2,
+      "wall_s": 0.048326738993637264,
+      "extra_bytes_per_sample": 401.625,
+      "output_bytes_per_sample": 48
+    },
+    {
+      "step": "eta",
+      "backend": "native",
+      "samples": 65536,
+      "workers": 4,
+      "wall_s": 0.029074040008708835,
+      "extra_bytes_per_sample": 404.625,
+      "output_bytes_per_sample": 48
+    },
+    {
+      "step": "eta",
+      "backend": "native",
+      "samples": 65536,
+      "workers": 12,
+      "wall_s": 0.02262977499049157,
+      "extra_bytes_per_sample": 401.375,
+      "output_bytes_per_sample": 48
+    },
+    {
+      "step": "TDI-2",
+      "backend": "python",
+      "samples": 65536,
+      "workers": 1,
+      "wall_s": 0.5349255779874511,
+      "extra_bytes_per_sample": 216.25,
+      "output_bytes_per_sample": 24
+    },
+    {
+      "step": "TDI-2",
+      "backend": "native",
+      "samples": 65536,
+      "workers": 1,
+      "wall_s": 0.25287993301753886,
+      "extra_bytes_per_sample": 114.4375,
+      "output_bytes_per_sample": 24
+    },
+    {
+      "step": "TDI-2",
+      "backend": "native",
+      "samples": 65536,
+      "workers": 2,
+      "wall_s": 0.1271674419986084,
+      "extra_bytes_per_sample": 113.8125,
+      "output_bytes_per_sample": 24
+    },
+    {
+      "step": "TDI-2",
+      "backend": "native",
+      "samples": 65536,
+      "workers": 4,
+      "wall_s": 0.06639548798557371,
+      "extra_bytes_per_sample": 115.75,
+      "output_bytes_per_sample": 24
+    },
+    {
+      "step": "TDI-2",
+      "backend": "native",
+      "samples": 65536,
+      "workers": 12,
+      "wall_s": 0.046025104995351285,
+      "extra_bytes_per_sample": 114.1875,
+      "output_bytes_per_sample": 24
+    },
+    {
+      "step": "eta",
+      "backend": "native",
+      "samples": 262144,
+      "workers": 1,
+      "wall_s": 0.30593524299911223,
+      "extra_bytes_per_sample": 161.75,
+      "output_bytes_per_sample": 48
+    },
+    {
+      "step": "eta",
+      "backend": "native",
+      "samples": 262144,
+      "workers": 2,
+      "wall_s": 0.18702622799901292,
+      "extra_bytes_per_sample": 161.578125,
+      "output_bytes_per_sample": 48
+    },
+    {
+      "step": "eta",
+      "backend": "native",
+      "samples": 262144,
+      "workers": 4,
+      "wall_s": 0.13601019399357028,
+      "extra_bytes_per_sample": 161.53125,
+      "output_bytes_per_sample": 48
+    },
+    {
+      "step": "eta",
+      "backend": "native",
+      "samples": 262144,
+      "workers": 12,
+      "wall_s": 0.1148228130186908,
+      "extra_bytes_per_sample": 161.078125,
+      "output_bytes_per_sample": 48
+    },
+    {
+      "step": "TDI-2",
+      "backend": "native",
+      "samples": 262144,
+      "workers": 1,
+      "wall_s": 1.1858855099999346,
+      "extra_bytes_per_sample": 50.59375,
+      "output_bytes_per_sample": 24
+    },
+    {
+      "step": "TDI-2",
+      "backend": "native",
+      "samples": 262144,
+      "workers": 2,
+      "wall_s": 0.5897900889976881,
+      "extra_bytes_per_sample": 50.640625,
+      "output_bytes_per_sample": 24
+    },
+    {
+      "step": "TDI-2",
+      "backend": "native",
+      "samples": 262144,
+      "workers": 4,
+      "wall_s": 0.3007388690020889,
+      "extra_bytes_per_sample": 50.71875,
+      "output_bytes_per_sample": 24
+    },
+    {
+      "step": "TDI-2",
+      "backend": "native",
+      "samples": 262144,
+      "workers": 12,
+      "wall_s": 0.234096831001807,
+      "extra_bytes_per_sample": 51.109375,
+      "output_bytes_per_sample": 24
+    },
+    {
+      "step": "eta",
+      "backend": "native",
+      "samples": 1048576,
+      "workers": 1,
+      "wall_s": 1.5305990490014665,
+      "extra_bytes_per_sample": 77.7734375,
+      "output_bytes_per_sample": 48
+    },
+    {
+      "step": "eta",
+      "backend": "native",
+      "samples": 1048576,
+      "workers": 2,
+      "wall_s": 0.882757927000057,
+      "extra_bytes_per_sample": 77.578125,
+      "output_bytes_per_sample": 48
+    },
+    {
+      "step": "eta",
+      "backend": "native",
+      "samples": 1048576,
+      "workers": 4,
+      "wall_s": 0.6218954639916774,
+      "extra_bytes_per_sample": 77.71484375,
+      "output_bytes_per_sample": 48
+    },
+    {
+      "step": "eta",
+      "backend": "native",
+      "samples": 1048576,
+      "workers": 12,
+      "wall_s": 0.6212061749829445,
+      "extra_bytes_per_sample": 77.76171875,
+      "output_bytes_per_sample": 48
+    },
+    {
+      "step": "TDI-2",
+      "backend": "native",
+      "samples": 1048576,
+      "workers": 1,
+      "wall_s": 4.247211832989706,
+      "extra_bytes_per_sample": 39.66796875,
+      "output_bytes_per_sample": 24
+    },
+    {
+      "step": "TDI-2",
+      "backend": "native",
+      "samples": 1048576,
+      "workers": 2,
+      "wall_s": 2.346378698013723,
+      "extra_bytes_per_sample": 39.734375,
+      "output_bytes_per_sample": 24
+    },
+    {
+      "step": "TDI-2",
+      "backend": "native",
+      "samples": 1048576,
+      "workers": 4,
+      "wall_s": 1.2000365419953596,
+      "extra_bytes_per_sample": 39.765625,
+      "output_bytes_per_sample": 24
+    },
+    {
+      "step": "TDI-2",
+      "backend": "native",
+      "samples": 1048576,
+      "workers": 12,
+      "wall_s": 0.7028202879882883,
+      "extra_bytes_per_sample": 39.75390625,
+      "output_bytes_per_sample": 24
+    }
+  ],
+  "independent_tasks": {
+    "tasks": 4,
+    "samples": 1048576,
+    "wall_s_with_start": 1.3101446439977735,
+    "bit_identical": true
+  }
+}

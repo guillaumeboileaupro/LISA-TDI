@@ -10,7 +10,7 @@ It is not a mission-level qualification.
 | TDI-02 Delay operators and channels | Done | - |
 | TDI-03 Frequency and directional response | Done | - |
 | TDI-04 Signal and noise observations | Open | Mission-calibrated noise levels |
-| TDI-05 Spectral and channel consistency | Ready, CI pending | - |
+| TDI-05 Spectral and channel consistency | Done | - |
 
 ## TDI-01
 

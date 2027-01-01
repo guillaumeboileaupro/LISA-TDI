@@ -211,5 +211,5 @@ earlier pilots were less affected; their committed results were not recomputed.
 
 Single local run: 88 s, 1.5 GiB. CI uses two segments. Limits: one seed, 12 segments, so
 the spectrum is tested to about 3 %; clock, ranging, sideband and jitter noises are
-off; light times are geometric; eta has a Python reference only.
+off; light times are geometric.
 [Measurements](results/simulated-measurements.json).

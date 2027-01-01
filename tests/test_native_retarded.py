@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-only
 import importlib.util
 import os
+from pathlib import Path
+import tempfile
 import unittest
 
 import numpy as np
 
 from lisa_tdi.michelson import Measurement, michelson_xyz
-from lisa_tdi.native_retarded import michelson_xyz_native
+from lisa_tdi.intermediary import eta_links
+from lisa_tdi.native_retarded import eta_links_native, michelson_xyz_native
 from lisa_tdi.retarded import TabulatedDelays
 
 HAS_NATIVE = importlib.util.find_spec("lisa_tdi_native") is not None
@@ -72,6 +75,40 @@ class NativeRetardedTests(unittest.TestCase):
         oracle=values[0]-values[1]
         np.testing.assert_allclose(out.xyz[mask,0],oracle,rtol=0,atol=2e-12)
         self.assertGreater(np.std(unweighted.xyz[mask,0]),20*np.std(out.xyz[mask,0]))
+
+    def test_blocks_rows_and_memory_map_change_no_bit(self):
+        n = 3000
+        rng = np.random.default_rng(8)
+        x = rng.normal(size=(n,18))
+        knots = np.array([-200.,400.,1000.])
+        rate = 1e-4*np.array([1.,2.,-3.,-1.,2.,-2.])
+        table = TabulatedDelays(knots,8.3+np.arange(6)*.1+knots[:,None]*rate,np.tile(rate,(3,1)))
+        cfg = dict(start_s=.1,cadence_s=.25,delays=table)
+        parts = x[:,:6],x[:,6:12],x[:,12:]
+        reference,valid = eta_links(*parts,**cfg)
+        eta,ok = eta_links_native(*parts,**cfg)
+        np.testing.assert_array_equal(ok,valid)
+        np.testing.assert_allclose(eta,reference,rtol=0,atol=1e-13)
+        small = eta_links_native(*parts,**cfg,block_samples=377,workers=3,rows=(900,2500))[0]
+        self.assertEqual(small.tobytes(),eta[900:2500].tobytes())
+        cfg.update(generation=2,observable=Measurement.FRACTIONAL_FREQUENCY)
+        whole = michelson_xyz_native(x[:,:6],**cfg)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/"links.f64"
+            x[:,:6].tofile(path)
+            mapped = np.memmap(path,dtype=float,mode="r",shape=(n,6))
+            pieces = [michelson_xyz_native(mapped,**cfg,rows=(a,min(a+701,n)),block_samples=250,workers=2)
+                      for a in range(0,n,701)]
+            del mapped
+        for name in ("xyz","valid","time_s"):
+            joined = np.concatenate([getattr(p,name) for p in pieces])
+            self.assertEqual(joined.tobytes(),getattr(whole,name).tobytes())
+        for bad in (dict(rows=(5,5)),dict(rows=(0,n+1)),dict(block_samples=0)):
+            with self.assertRaises(ValueError):
+                michelson_xyz_native(x[:,:6],**cfg,**bad)
+        x[1500,0] = np.nan
+        with self.assertRaises(ValueError):
+            michelson_xyz_native(x[:,:6],**cfg)
 
     def test_ephemeris_support_and_no_wrap(self):
         x=np.ones((128,6))

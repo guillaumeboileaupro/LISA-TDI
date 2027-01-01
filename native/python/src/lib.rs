@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 use lisa_tdi_kernels::{isotropic_xyz,PathTerm,SkyNode};
+use pyo3::buffer::PyBuffer;
 use pyo3::exceptions::{PyValueError,PyMemoryError};
 use pyo3::types::PyBytes;
 use pyo3::prelude::*;
@@ -57,7 +58,8 @@ fn sky_maps_covariance<'py>(py:Python<'py>,frequencies:Vec<f64>,terms:Vec<Term>,
 fn lisa_tdi_native(module: &Bound<'_,PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(isotropic_covariance,module)?)?;
     module.add_function(wrap_pyfunction!(sky_maps_covariance,module)?)?;
-    module.add_function(wrap_pyfunction!(sampled_michelson,module)?)?;
+    module.add_function(wrap_pyfunction!(sampled_michelson_block,module)?)?;
+    module.add_function(wrap_pyfunction!(sampled_eta_block,module)?)?;
     module.add_function(wrap_pyfunction!(sampled_michelson_tap_plan,module)?)?;
     module.add_function(wrap_pyfunction!(sampled_secondary_tap_plan,module)?)?;
     module.add_function(wrap_pyfunction!(spectral_secondary::secondary_mode_covariance,module)?)?;
@@ -77,19 +79,46 @@ fn lisa_tdi_native(module: &Bound<'_,PyModule>) -> PyResult<()> {
     Ok(())
 }
 
+/// Delay table, grid and rows shared by the two block kernels below.
+#[derive(FromPyObject)]
+struct Block {
+    times:Vec<f64>,delays:Vec<[f64;6]>,rates:Vec<[f64;6]>,
+    start_s:f64,cadence_s:f64,generation:usize,fractional_frequency:bool,degree:usize,workers:usize,
+    origin:usize,total:usize,first:usize,
+}
+
+fn run_block<const N:usize,const M:usize>(py:Python<'_>,samples:&Bound<'_,PyAny>,out:&Bound<'_,PyAny>,b:Block,
+    kernel:impl Fn(lisa_tdi_kernels::retarded::Slab<'_,N>,&lisa_tdi_kernels::retarded::DelayTable<'_>,
+        lisa_tdi_kernels::retarded::SampleGrid,usize,usize)->Result<Vec<[f64;M]>,lisa_tdi_kernels::Error>+Sync)
+    ->PyResult<()>{
+    use lisa_tdi_kernels::retarded::{DelayTable,Observable,SampleGrid,Slab};
+    let (input,output)=(PyBuffer::<f64>::get(samples)?,PyBuffer::<f64>::get(out)?);
+    if input.dimensions()!=2 || input.shape()[1]!=N || output.dimensions()!=2 || output.shape()[1]!=M {
+        return Err(PyValueError::new_err("native sampled TDI: wrong array shape"));
+    }
+    let count=output.shape()[0];
+    // The copy lets Rust run without the interpreter lock.
+    let x=input.to_vec(py)?;
+    let rows=py.allow_threads(||{
+        let table=DelayTable::new(&b.times,&b.delays,&b.rates)?;
+        let observable=if b.fractional_frequency {Observable::FractionalFrequency} else {Observable::Phase};
+        kernel(Slab{values:x.as_chunks::<N>().0,origin:b.origin,total:b.total},&table,
+            SampleGrid{start_s:b.start_s,cadence_s:b.cadence_s,generation:b.generation,observable,
+                degree:b.degree,workers:b.workers},b.first,count)
+    }).map_err(|e|PyValueError::new_err(format!("native sampled TDI: {e:?}")))?;
+    output.copy_from_slice(py,rows.as_flattened())
+}
+
+/// Fill out (rows,3) with X/Y/Z of the six links in samples, a float64 slab.
 #[pyfunction]
-#[pyo3(signature=(samples, times, delays, rates, start_s, cadence_s, generation, fractional_frequency, degree, workers))]
-fn sampled_michelson(py: Python<'_>, samples: Vec<[f64;6]>, times: Vec<f64>,
-                     delays: Vec<[f64;6]>, rates: Vec<[f64;6]>, start_s: f64,
-                     cadence_s: f64, generation: usize, fractional_frequency: bool,
-                     degree: usize, workers: usize) -> PyResult<(Vec<[f64;3]>,Vec<[bool;3]>)> {
-    use lisa_tdi_kernels::retarded::{DelayTable,SampleGrid,Observable,michelson_xyz};
-    let rows=py.allow_threads(move || {
-        let table=DelayTable::new(&times,&delays,&rates)?;
-        let observable=if fractional_frequency {Observable::FractionalFrequency} else {Observable::Phase};
-        michelson_xyz(&samples,&table,SampleGrid{start_s,cadence_s,generation,observable,degree,workers})
-    }).map_err(|e|PyValueError::new_err(format!("native retarded TDI: {e:?}")))?;
-    Ok(rows.into_iter().map(|r|(r.xyz,r.valid)).unzip())
+fn sampled_michelson_block(py:Python<'_>,samples:&Bound<'_,PyAny>,out:&Bound<'_,PyAny>,block:Block)->PyResult<()>{
+    run_block::<6,3>(py,samples,out,block,lisa_tdi_kernels::retarded::michelson_block)
+}
+
+/// Fill out (rows,6) with the eta links of SCI, REF and TMI, 18 columns.
+#[pyfunction]
+fn sampled_eta_block(py:Python<'_>,samples:&Bound<'_,PyAny>,out:&Bound<'_,PyAny>,block:Block)->PyResult<()>{
+    run_block::<18,6>(py,samples,out,block,lisa_tdi_kernels::retarded::eta_block)
 }
 
 #[pyfunction]
