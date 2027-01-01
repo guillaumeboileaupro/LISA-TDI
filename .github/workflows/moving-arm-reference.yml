@@ -26,7 +26,11 @@ on:
       - "scripts/orbit_convention_pilot.py"
       - "scripts/segment_spectra_pilot.py"
       - "scripts/static_link_noise_pilot.py"
+      - "scripts/simulated_measurement_pilot.py"
       - "src/lisa_tdi/segment_spectra.py"
+      - "src/lisa_tdi/michelson.py"
+      - "src/lisa_tdi/retarded.py"
+      - "src/lisa_tdi/intermediary.py"
       - "src/lisa_tdi/velocity_response.py"
       - "src/lisa_tdi/relativistic.py"
       - "native/rust/src/velocity.rs"
@@ -175,6 +179,9 @@ jobs:
       - name: Compare DDPC links and PyTDI-1 and PyTDI-2
         if: matrix.part == 'laser-and-signal'
         run: python scripts/external_response_pilot.py "$RUNNER_TEMP/esa-orbits"
+      - name: Process LISA Instrument measurements with this TDI and PyTDI
+        if: matrix.part == 'laser-and-signal'
+        run: python -W ignore scripts/simulated_measurement_pilot.py "$RUNNER_TEMP/esa-orbits" --segments 2
       - name: Compare directional maps with the external reference on two epochs
         if: matrix.part == 'laser-and-signal'
         run: python scripts/external_map_pilot.py "$RUNNER_TEMP/esa-orbits" --days 0 183

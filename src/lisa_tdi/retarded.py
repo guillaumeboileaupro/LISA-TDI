@@ -97,13 +97,18 @@ def retarded_chain(model: Delays, times_s: np.ndarray, chain: tuple[str, ...]) -
     return delay, jacobian
 
 
-def fractional_samples(values: np.ndarray, coordinates: np.ndarray, *, degree: int) -> tuple[np.ndarray, np.ndarray]:
+def fractional_samples(values: np.ndarray, coordinates: np.ndarray, *, degree: int,
+                       base: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
     """Locally centered barycentric Lagrange interpolation at sample indices.
 
     Odd degree 3..31, one interpolation per final retarded sample. Exact
     sample-grid points are returned without interpolation. Off-grid queries
     require a complete stencil; invalid samples are NaN with a false mask.
     No unquantified extrapolation or circular FFT boundary assumptions.
+
+    With integer base, coordinates are offsets from these indices. Use it for
+    delays: the fractional part then keeps the precision of the delay, instead
+    of losing one bit each time the record length doubles.
     """
     if type(degree) is not int or degree < 3 or degree > 31 or degree % 2 != 1:
         raise ValueError("interpolation degree must be odd, 3..31")
@@ -111,15 +116,18 @@ def fractional_samples(values: np.ndarray, coordinates: np.ndarray, *, degree: i
         raise ValueError("real sample values and coordinates required")
     x = np.asarray(values, dtype=float)
     q = np.asarray(coordinates, dtype=float)
+    origin = np.zeros(q.shape, dtype=np.int64) if base is None else np.asarray(base)
     if (x.ndim != 1 or q.ndim != 1 or len(x) <= degree or not np.isfinite(x).all()
-            or not np.isfinite(q).all()):
+            or not np.isfinite(q).all() or origin.shape != q.shape or origin.dtype.kind not in "iu"):
         raise ValueError("invalid finite sample array or query")
     out = np.full(q.shape, np.nan)
-    valid = (q >= 0) & (q <= len(x)-1)
-    # Only cast in-domain values to integers.
-    safe = np.where(valid, q, 0)
-    center = np.floor(safe).astype(np.int64)
-    fractional = safe-center
+    # Only cast values near the record to integers.
+    near = (q >= -origin-1.) & (q <= len(x)-origin.astype(float))
+    safe = np.where(near, q, 0)
+    whole = np.floor(safe)
+    fractional = safe-whole
+    center = origin.astype(np.int64)+whole.astype(np.int64)
+    valid = near & (center >= 0) & (center+(fractional > 0) <= len(x)-1)
     exact = valid & (fractional == 0)
     out[exact] = x[center[exact]]
     start = center-degree//2

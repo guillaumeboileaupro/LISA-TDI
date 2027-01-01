@@ -6,3 +6,4 @@ astropy==8.0.3
 scipy==1.18.1
 lalsuite==8.0.2
 lisaorbits==3.1.0
+lisainstrument==2.3.0

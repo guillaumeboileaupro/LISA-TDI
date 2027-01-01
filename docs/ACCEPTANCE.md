@@ -10,7 +10,7 @@ It is not a mission-level qualification.
 | TDI-02 Delay operators and channels | Done | - |
 | TDI-03 Frequency and directional response | Done | - |
 | TDI-04 Signal and noise observations | Open | Mission-calibrated noise levels |
-| TDI-05 Spectral and channel consistency | Open | TDI on measurements simulated by LISA Instrument |
+| TDI-05 Spectral and channel consistency | Ready, CI pending | - |
 
 ## TDI-01
 
@@ -69,12 +69,7 @@ A measured glitch catalogue is missing too. Both need outside data, not code.
 | Numerical convergence | TDI-04.1c.3, TDI-05.2 |
 | Noise propagation | TDI-04.1f.1 and TDI-04.1f.2b, against nested equations |
 | Physical reference, signal | TDI-03.2b, TDI-03.3a |
-| Physical reference, noise | **Missing end to end** |
+| Physical reference, noise | TDI-05.3: LISA Instrument measurements through this TDI and PyTDI ([results](MOVING_ARM_VALIDATION.md#tdi-on-measurements-simulated-by-lisa-instrument)) |
 
-What exists for noise: LISA-Noise compares its measurement equations with LISA
-Instrument 2.3.0, and beatnotes, locking and filter coefficients were compared here.
-No LISA Instrument time series has gone through this repository's TDI.
-
-Smallest test that would close it: simulate a short record with LISA Instrument on
-CReMA arms, apply this TDI and PyTDI to the same measurements, and compare A, E and T,
-then compare their spectrum with the noise model.
+Limits kept: clock, ranging and sideband noises are checked against nested equations
+and through the spectral kernel, not with simulated time series.

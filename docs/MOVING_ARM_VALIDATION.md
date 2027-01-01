@@ -74,8 +74,8 @@ The six-link time record consumes 786,432 bytes. Local pilot runtime was approxi
 Dense orbits and relativistic delays are in [orbit conventions](ORBIT_CONVENTIONS.md),
 optical-bench, ranging, filter and clock equations in
 [compiled response](COMPILED_RESPONSE_VALIDATION.md), and the response in
-[directional qualification](DIRECTIONAL_RESPONSE_VALIDATION.md). Still missing: this
-TDI on time series simulated by LISA Instrument (TDI-05.3).
+[directional qualification](DIRECTIONAL_RESPONSE_VALIDATION.md). TDI on time series
+simulated by LISA Instrument is [below](#tdi-on-measurements-simulated-by-lisa-instrument).
 
 ## Rust sampled-delay and Michelson qualification
 
@@ -175,3 +175,41 @@ T also carries signal, see [spectra along the orbit](SEGMENT_SPECTRA.md).
 Single local run: 65 s, 122 MiB. CI uses 16 records. Limits: static arms, reduced
 test-mass and optical noise, illustrative levels, no laser noise.
 [Measurements](results/static-link-noise.json).
+
+## TDI on measurements simulated by LISA Instrument
+
+`scripts/simulated_measurement_pilot.py` simulates SCI, REF and TMI carriers with LISA
+Instrument 2.3.0 on CReMA light times: lasers locked as N1-12, test-mass, backlink and
+readout noise at the simulator defaults, its onboard filter, samples at 4 Hz. This TDI
+(`lisa_tdi.intermediary.eta_links`, then the native Michelson) and PyTDI 2.1.0 process
+the same samples. The A, E and T spectra are then compared with the LISA-Noise carrier
+model seen through the same Hann window.
+
+Record: 13.7 h from day 30, 12 disjoint segments of 4096 s, 2 to 100 mHz. Amplitudes
+are relative to the total noise of each channel; medians over frequency, worst channel.
+
+| TDI-2 check | Result |
+|---|---:|
+| This TDI minus PyTDI | 4.8e-7 |
+| Same, largest value, next to a TDI zero | 9.8e-4 |
+| Laser noise left | 6.5e-5 |
+| Laser noise left, largest value, next to a TDI zero | 0.067 |
+| Laser noise left if the 4.5 s filter delay is ignored | 0.19 |
+| Full CSD against the model, standard errors | 1.4 |
+| Same with PyTDI | 1.4 |
+| Same if the model omits backlink noise | 3.6 |
+
+Before TDI, laser noise is 7.6e5 times the other noises in SCI 12. TDI-1 leaves laser
+noise at 43 to 76 % of the total, as expected with moving, unequal arms; without
+lasers, its spectrum agrees with the model within 1.2 standard errors.
+
+**Precision defect found and fixed.** The sampled Michelson computed interpolation
+positions as absolute sample indices. Their rounding error doubles each time the
+record length doubles: on this record, the difference from PyTDI was 2.1e-4 instead of
+4.8e-7. Delays are now kept apart from the index, in Python and in Rust. Shorter
+earlier pilots were less affected; their committed results were not recomputed.
+
+Single local run: 88 s, 1.5 GiB. CI uses two segments. Limits: one seed, 12 segments, so
+the spectrum is tested to about 3 %; clock, ranging, sideband and jitter noises are
+off; light times are geometric; eta has a Python reference only.
+[Measurements](results/simulated-measurements.json).
