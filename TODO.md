@@ -1,11 +1,13 @@
 # LISA-TDI - Backlog
 
-- [ ] **TDI-01 - Specify link and delay conventions**: Define link orientation, channel identifiers, sampling and interpolation, delay composition and physical units.
-- [ ] **TDI-02 - Implement delay operators and channel combinations**: Develop reproducible operator composition and documented TDI observables with reference-case testing.
-- [ ] **TDI-03 - Develop frequency and directional response**: Represent response conventions, sky coordinates, polarization, time and frequency axes; validate isotropic and directional reference cases.
+- [x] **TDI-01 - Specify link and delay conventions**: Define link orientation, channel identifiers, sampling and interpolation, delay composition and physical units.
+- [x] **TDI-02 - Implement delay operators and channel combinations**: Develop reproducible operator composition and documented TDI observables with reference-case testing.
+- [x] **TDI-03 - Develop frequency and directional response**: Represent response conventions, sky coordinates, polarization, time and frequency axes; validate isotropic and directional reference cases.
 - [ ] **TDI-04 - Compose signal and noise observations**: Use configurable link-level inputs to generate TDI time series and spectra without requiring a specific noise implementation.
 - [ ] **TDI-05 - Qualify spectral and channel consistency**: Check delay composition, channel transformations, spectral normalization, numerical convergence, noise propagation and physical reference comparisons.
 - [ ] **TDI-06 - Optimize and distribute TDI computations**: Measure native CPU/GPU opportunities, memory scaling and numerical agreement before release.
+
+TDI-01 to TDI-05 were reviewed against the specification on 2027-01-01: see the [acceptance review](docs/ACCEPTANCE.md).
 
 ## Implementation checkpoints
 
@@ -49,7 +51,9 @@ Run from the repository root with `python -m pip install -r requirements-pilot.t
 - [x] Directed, noncommutative retarded operators and generation-specific X1/Y1/Z1 and X2/Y2/Z2 for phase and Doppler-weighted fractional frequency; explicit valid samples and once-per-term interpolation. Static nonreciprocal Fourier transfer with a stable low-frequency limit.
 - [x] Check against independent affine-map and static-frequency references, including first-order vs second-order flexing scaling, negative Doppler control and valid-support tests (29 repository tests).
 - [x] Two 16,384-sample pilots using checksum-pinned ESA CReMA 2.0 state vectors, unequal and nonreciprocal retarded geometric light times, laser-only and reduced independent TM/OMS drivers. Numerical results, scope and reproducibility in [MOVING_ARM_VALIDATION.md](docs/MOVING_ARM_VALIDATION.md).
-- [ ] Qualify relativistic SSB light times, dense orbit interpolation and external LISA Instrument/PyTDI comparison, full optical-bench and clock measurements; keep parent tasks open.
+- [ ] Qualify relativistic SSB light times, dense orbit interpolation and external LISA Instrument/PyTDI comparison, full optical-bench and clock measurements.
+  - Done: light times and dense orbits (TDI-03.2e), PyTDI on gravitational-wave signals (TDI-03.2b, TDI-03.3a), optical-bench and clock equations (TDI-04.1f.2b).
+  - [ ] **TDI-05.3**: Simulate a short record with LISA Instrument on CReMA arms, apply this TDI and PyTDI to the same measurements, compare A, E and T, then compare their spectrum with the noise model. This closes TDI-05.
 - [x] Implement the leading-order finite-arm plane-wave link response on retarded geometric orbits, with a stable collinear limit, and compare analytic and sampled moving-arm TDI. Qualify two harmonic signals and mixed secondary/laser noise on ESA CReMA 2.0. See [plane-wave qualification](docs/PLANE_WAVE_VALIDATION.md).
 - [x] Compare the leading-order links and both TDI generations with pinned external packages on the same CReMA geometry; implement sampled broadband strain and full isotropic covariance. Physical velocity corrections and true stochastic observations remain open.
 
@@ -76,8 +80,7 @@ See [directional qualification](docs/DIRECTIONAL_RESPONSE_VALIDATION.md).
 42 local tests; independent lisagwresponse/PyTDI comparison, broadband
 32-mode refinement and CReMA 2.0 angular quadrature at four epochs.
 The external comparison is on shared heliocentric geometry, not an
-independent SSB or relativistic orbit model. Keep TDI-03, TDI-04 and
-TDI-05 open.
+independent SSB or relativistic orbit model.
 
 - [x] **TDI-03.2e**: Compare physically transformed ICRS/EME2000 and SSB orbit/time conventions and relativistic delays against official simulator inputs. Include dense orbital samples and independent pseudorange model.
   - Completed and merged ([PR #50](https://github.com/guillaumeboileaupro/LISA-TDI/pull/50), [normal CI 53131604249](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/53131604249), [ESA CI 53131604224](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/53131604224)): light times, clocks and pseudoranges agree with LISA Orbits 3.1.0 within 1e-10 s on its own hourly ESA input. Moving the heliocentric files to the barycentre changes light times by up to 4.1e-7 s, but pseudoranges only by a constant, within 8.9e-10 s over a year. The TCB files hold TDB-compatible lengths. No measured pseudorange. [Results](docs/results/orbit-conventions-crema.json), [scope](docs/ORBIT_CONVENTIONS.md).
@@ -88,8 +91,8 @@ TDI-05 open.
 ## Native-first architecture correction
 
 - [ ] **Native production gate**: Port retarded geometry, TDI path evaluation and angular/broadband kernels to Rust first; use independent C++/GPU kernels for accelerator workloads. Preserve Python reference and explicit native bindings; compare complex XYZ/AET, support masks and near-null errors. Record owned native API, shared data schema, independent scientific parity, Linux build, parallel CPU and bounded-memory measurements. Qualify CUDA/ROCm and distributed execution by workload; do not close this gate on documentation or Python-only tests.
-- [ ] **Constants and configuration gate**: Audit all physical literals and consume versioned GW-Constants where applicable; retain explicit configuration, reference fixtures and historical parameter sets; test unit and binary64 parity.
-  - Implemented in [PR #53](https://github.com/guillaumeboileaupro/LISA-TDI/pull/53), CI pending: all literals of `src`, `scripts` and production Rust audited. One copy left, in a pilot, replaced by GW-Constants with an identical binary64 value. Three production values are outside the catalog and keep their references. `tests/test_constants.py` refuses new copies, checks that Python and Rust pin one catalog revision, and checks binary64 parity. [Audit](docs/CONSTANTS.md).
+- [x] **Constants and configuration gate**: Audit all physical literals and consume versioned GW-Constants where applicable; retain explicit configuration, reference fixtures and historical parameter sets; test unit and binary64 parity.
+  - Completed and merged ([PR #53](https://github.com/guillaumeboileaupro/LISA-TDI/pull/53), [normal CI 53144314305](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/53144314305), [ESA CI 53144314339](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/53144314339)): all literals of `src`, `scripts` and production Rust audited. One copy left, in a pilot, replaced by GW-Constants with an identical binary64 value. Three production values are outside the catalog and keep their references. `tests/test_constants.py` refuses new copies, checks that Python and Rust pin one catalog revision, and checks binary64 parity. [Audit](docs/CONSTANTS.md).
 
 - [x] Replace audited production physical literals with GW-Constants 9fe32be; unchanged nominal model choices and independent test values. Verify remaining literals as model inputs or dedicated reference cases.
 
