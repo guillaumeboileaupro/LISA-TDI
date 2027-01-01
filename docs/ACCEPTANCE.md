@@ -90,19 +90,17 @@ Status on 2027-01-01: **open**. Each criterion of the gate in [TODO.md](../TODO.
 | Bounded memory | Done | Sampled TDI (TDI-06.1), sky and spectral kernels (TDI-06.3), sampled strain (TDI-06.6) |
 | Linux build | Done | Wheels and installation test (TDI-06.5) |
 | Distributed execution | **Partial** | Slurm and HTCondor on one node (TDI-06.5); no cluster, and no run through GW-Compute |
-| CUDA or ROCm | **Open** | Never run. No need shown at the sizes measured (TDI-06.3) |
-| All production kernels in Rust | **Partial** | `ranging_laser_csd` exists in Python only |
+| CUDA or ROCm | Not required | Decision of 2027-01-01, from the sizes measured in TDI-06.3. Never run on a GPU |
+| All production kernels in Rust | Done | The last one was the ranging and laser noise product (TDI-06.7) |
 
 ### Modules without a Rust form
 
-- `ranging_noise.py`: 0.15 s for 100 frequencies and 4000 nodes. It is fast enough, but
-  the rule of [AGENTS.md](../AGENTS.md) asks for a native path for production.
+- `ranging_beatnote_csd`: algebra on small arrays, about 1 ms. It can stay in Python.
 - `segment_spectra.py`, `transient_bias.py`, `frequency_plan.py`: diagnostics and
   planning on small arrays. They can stay in Python.
 - No C++ kernel exists, and no measurement asks for one.
 
 ### To close the gate
 
-1. TDI-06.7: Rust form of the ranging and laser noise product.
-2. TDI-06.4: run on a CUDA or ROCm machine, or decide that no GPU is required.
-3. One run of the distributed example on a real cluster.
+One run of the distributed example on a real cluster. TDI-06.4 (GPU) no longer blocks the
+gate; it is reopened if a real workload is too slow on CPU.

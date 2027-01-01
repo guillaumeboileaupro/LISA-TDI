@@ -850,6 +850,20 @@ are left out, at most 1.5% of the result here. Products of ranging noise with
 other noises, and with the clock correction, are not included.
 [Measurements](results/ranging-noise-crema.json).
 
+`lisa_tdi.native_ranging_noise.ranging_laser_csd_native` is the Rust form (TDI-06.7),
+with its own recursion along the beams. It agrees with the Python reference within
+1e-10 of the channel levels in the tests, TDI zeros and 0.1 mHz included, and within
+4e-15 on the ESA orbits. Blocks of nodes and workers do not change any bit.
+
+| Nodes, for 100 frequencies | Python | Rust, 1 worker | Rust, 4 workers | Memory added, Python | Rust |
+|---:|---:|---:|---:|---:|---:|
+| 4,000 | 0.28 s | 0.19 s | 0.10 s | 63 MiB | 53 MiB |
+| 16,000 | 1.29 s | 0.78 s | 0.32 s | 239 MiB | 74 MiB |
+
+Single runs, i7-10850H. Memory stays near the last value for more nodes, because nodes
+are processed 4096 at a time. `ranging_beatnote_csd` stays in Python: it has no
+convolution and takes about 1 ms.
+
 #### Glitches (TDI-04.1f.2b)
 
 A glitch is one event with a known shape, so it needs a waveform and not a

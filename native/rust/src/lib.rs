@@ -197,6 +197,7 @@ pub mod sky_map;
 pub mod orbit;
 pub mod broadband;
 pub mod velocity;
+pub mod ranging_noise;
 pub mod relativistic;
 
 pub mod stochastic;
