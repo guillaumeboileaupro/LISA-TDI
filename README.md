@@ -71,7 +71,7 @@ the CReMA 2.0 signal/noise experiment, exact command and limitations.
 `broadband` adds sampled h_plus/h_cross, with stable cubic secants and
 valid-support masks. `sky_response` supplies the full time-local complex
 XYZ covariance response to isotropic total one-sided strain PSD.
-See [external and broadband qualification](docs/DIRECTIONAL_RESPONSE_VALIDATION.md). Frames, time scales and relativistic delays: [orbit conventions](docs/ORBIT_CONVENTIONS.md).
+See [external and broadband qualification](docs/DIRECTIONAL_RESPONSE_VALIDATION.md). Frames, time scales and relativistic delays: [orbit conventions](docs/ORBIT_CONVENTIONS.md). Theory, periodogram and Welch CSDs over one year: [spectra along the orbit](docs/SEGMENT_SPECTRA.md).
 `sky_map` contracts the directional response with HEALPix sky maps, with an
 explicit frame, ordering and polarization convention. Relativistic corrections
 and global nonstationary covariance remain open.
