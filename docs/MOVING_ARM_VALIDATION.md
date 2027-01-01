@@ -142,3 +142,36 @@ Moving frozen time-domain vs exact Fourier maximum relative RMS
 relative RMS values 1.521e-5, 1.503e-5, 3.247e-5 for XYZ. These validate
 only the reduced secondary noise and the existing geometric model.
 No new physical moving-arm stationary-PSD claim is made.
+
+## Static link noise in the time domain against the analytic CSD
+
+`scripts/static_link_noise_pilot.py` needs no orbit file. It draws independent
+test-mass and optical noises, builds the six links, applies the sampled TDI
+operator, then compares XYZ and AET periodograms with the analytic covariance. The
+earlier stationary pilot applied the transfer in frequency, skipped the zeros and
+compared auto-spectra only.
+
+Each record is one full period (16384 s at 2 Hz) of all 1294 modes from 1 to 80 mHz,
+so there is no window leakage. Two cases, each with TDI-1 and TDI-2 and 64 records:
+equal arms (8.342 s) with equal levels, and six unequal light times (8.25 to 8.43 s)
+with unequal levels.
+
+| Check, worst of the four runs | Equal arms | Unequal arms |
+|---|---:|---:|
+| Sampled TDI against the analytic transfer, same draws, over band RMS | 1.2e-12 | 1.3e-12 |
+| Power at the transfer zeros over the band mean | 7.8e-25 | no exact zero |
+| Mean periodogram against the model, full matrix, standard errors | 2.3 | 2.3 |
+| Largest coherence between AET channels | 1.3e-14 | 0.998 |
+| Largest imaginary part of that coherence | 1.1e-15 | 0.35 |
+
+The comparison sees errors in the cross-spectra. For unequal arms, in AET, dropping
+them from the model gives a disagreement of at least 37 standard errors, and
+reversing their phase at least 69.
+
+With unequal arms and levels, noise in A, E and T is correlated and its CSD is
+complex: the usual diagonal A/E/T noise model does not apply.
+T also carries signal, see [spectra along the orbit](SEGMENT_SPECTRA.md).
+
+Single local run: 65 s, 122 MiB. CI uses 16 records. Limits: static arms, reduced
+test-mass and optical noise, illustrative levels, no laser noise.
+[Measurements](results/static-link-noise.json).
