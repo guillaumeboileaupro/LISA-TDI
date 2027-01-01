@@ -51,6 +51,8 @@ on:
       - "src/lisa_tdi/deterministic.py"
       - "src/lisa_tdi/transient_bias.py"
       - "src/lisa_tdi/ranging_noise.py"
+      - "src/lisa_tdi/native_ranging_noise.py"
+      - "native/rust/src/ranging_noise.rs"
       - "native/rust/src/block_band.rs"
       - "native/rust/src/split_carrier.rs"
       - "src/lisa_tdi/compiled_response.py"

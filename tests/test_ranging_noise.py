@@ -2,6 +2,7 @@
 """Ranging noise times laser noise or beatnotes, against nested delays."""
 import os
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -122,6 +123,35 @@ class RangingNoiseTests(unittest.TestCase):
         with self.assertRaises(ValueError):ranging_laser_csd(f*1j,TAU,one,one,**good)
         with self.assertRaises(ValueError):ranging_laser_csd(f,TAU,lambda x:-x,one,**good)
         with self.assertRaises(ValueError):ranging_beatnote_csd(f,TAU,one,np.zeros(6))
+
+    def test_native_agrees_with_reference(self):
+        if not HAS_NATIVE:
+            if os.environ.get("LISA_TDI_REQUIRE_NATIVE")=="1":
+                self.fail("native extension required")
+            self.skipTest("native extension not installed")
+        from lisa_tdi import native_ranging_noise as native
+        arm=np.mean(TAU)
+        # Low frequency, ordinary frequencies and two TDI zeros.
+        f=np.array([1e-4,.003,.02,1/(4*arm),.05,1/(2*arm)])
+        slope=np.arange(1.,7.)
+        ranging=lambda x:(x[...,None]<1.3)/(.01+x[...,None]+.1*slope)
+        laser=lambda x:1./(.1+x[:,None]*slope)
+        for name,generation in ((None,1),(None,2),("N1-12",2),("N4-23",2),("N6-31",1)):
+            options=dict(nyquist_hz=2.,nodes=1500,generation=generation,locking=name and LaserLocking.standard(name))
+            for channels in (AET,XYZ):
+                ref=ranging_laser_csd(f,TAU,ranging,laser,channels=channels,**options)
+                got=native.ranging_laser_csd_native(f,TAU,ranging,laser,channels=channels,**options)
+                sd=np.sqrt(np.einsum("fii->fi",ref).real)
+                self.assertLess(np.max(abs(got-ref)/sd[:,:,None]/sd[:,None]),1e-10)
+            with mock.patch.object(native,"BLOCK_NODES",400),mock.patch.object(native,"BLOCK_PRODUCTS",900):
+                split=native.ranging_laser_csd_native(f,TAU,ranging,laser,channels=XYZ,workers=3,**options)
+            self.assertEqual(got.tobytes(),split.tobytes())
+        one=np.ones_like
+        good=dict(nyquist_hz=2.,nodes=100)
+        for bad in (dict(nyquist_hz=0.),dict(nodes=1),dict(channels=("A",)),dict(generation=3),dict(workers=0)):
+            with self.assertRaises(ValueError):native.ranging_laser_csd_native(f,TAU,one,one,**(good|bad))
+        with self.assertRaises(ValueError):native.ranging_laser_csd_native(f,-TAU,one,one,**good)
+        with self.assertRaises(ValueError):native.ranging_laser_csd_native(f,TAU,lambda x:-x,one,**good)
 
     def test_slow_noise_is_a_random_bias(self):
         """Ranging noise far slower than the band acts as constant biases."""

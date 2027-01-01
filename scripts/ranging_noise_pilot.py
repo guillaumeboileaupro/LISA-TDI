@@ -17,6 +17,7 @@ import numpy as np
 from gw_constants import C_M_S
 from lisa_tdi.native_broadband import NativeGeometry
 from lisa_tdi.optical_links import LINKS
+from lisa_tdi.native_ranging_noise import ranging_laser_csd_native
 from lisa_tdi.ranging_noise import ranging_beatnote_csd, ranging_laser_csd
 from lisa_tdi.spectral_secondary import LaserLocking
 from finite_secondary_covariance_pilot import CADENCE, DAYS, FIRST, direct_fourier
@@ -60,8 +61,8 @@ def epoch(day,native):
     options = dict(nyquist_hz=NYQUIST_HZ)
 
     def ratio(cutoff,name=None,nodes=NODES):
-        csd = ranging_laser_csd(e.f,tau,ranging_psd(cutoff),laser_psd,nodes=nodes,
-            locking=name and LaserLocking.standard(name),**options)
+        csd = ranging_laser_csd_native(e.f,tau,ranging_psd(cutoff),laser_psd,nodes=nodes,
+            locking=name and LaserLocking.standard(name),workers=4,**options)
         return variances(e,csd)/other
     laser = {}
     for cutoff in SMOOTHING_HZ:
@@ -71,8 +72,14 @@ def epoch(day,native):
             rms_for_one_percent_m={k:float(rms*np.sqrt(RATIO/v.max())) for k,v in (("free",free),(LOCK,locked))})
     convergence = {f"{c:g}_Hz":float(np.max(abs(ratio(c)/ratio(c,nodes=2*NODES)-1))) for c in (2.,.01)}
     assert max(convergence.values()) < 3e-2
+    native,reference = (fn(e.f,tau,ranging_psd(2.),laser_psd,nodes=NODES,locking=LaserLocking.standard(LOCK),**options)
+                        for fn in (ranging_laser_csd_native,ranging_laser_csd))
+    sd = np.sqrt(np.einsum("fii->fi",reference).real)
+    difference = float(np.max(abs(native-reference)/sd[:,:,None]/sd[:,None]))
+    assert difference < 1e-9
     beatnotes = variances(e,ranging_beatnote_csd(e.f,tau,ranging_psd(2.),e.calibration.clock_gains[:18]))/other
     return dict(day=day,light_times_s=tau.tolist(),laser_variance_ratio=laser,node_change_when_doubled=convergence,
+        native_python_difference=difference,
         beatnote_variance_ratio=by_bin(e,beatnotes),
         beatnote_asd_for_one_percent_m=float(ASD_S*C_M_S*np.sqrt(RATIO/beatnotes.max())))
 
