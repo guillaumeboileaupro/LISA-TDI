@@ -6,9 +6,10 @@
 - [ ] **TDI-04 - Compose signal and noise observations**: Use configurable link-level inputs to generate TDI time series and spectra without requiring a specific noise implementation.
 - [x] **TDI-05 - Qualify spectral and channel consistency**: Check delay composition, channel transformations, spectral normalization, numerical convergence, noise propagation and physical reference comparisons.
 - [ ] **TDI-06 - Optimize and distribute TDI computations**: Measure native CPU/GPU opportunities, memory scaling and numerical agreement before release.
-  - [ ] **TDI-06.1**: Sampled eta and Michelson in blocks, with bounded memory, native eta, and rows that independent tasks can share.
-    - Implemented in [PR #56](https://github.com/guillaumeboileaupro/LISA-TDI/pull/56), CI pending: 40 bytes per sample instead of about 650, 12 workers 3 times faster, output identical bit for bit for any split. [Measurements](docs/PERFORMANCE.md).
-  - [ ] **TDI-06.2**: Native Shapiro delays and proper clocks, which have a Python reference only.
+  - [x] **TDI-06.1**: Sampled eta and Michelson in blocks, with bounded memory, native eta, and rows that independent tasks can share.
+    - Completed and merged ([PR #56](https://github.com/guillaumeboileaupro/LISA-TDI/pull/56), [normal CI 53148393384](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/53148393384), [ESA CI 53148393493](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/53148393493)): 40 bytes per sample instead of about 650, 12 workers 3 times faster, output identical bit for bit for any split. [Measurements](docs/PERFORMANCE.md).
+  - [ ] **TDI-06.2**: Native Shapiro delays and proper clocks, with light-time rates for TDI.
+    - Implemented in [PR #58](https://github.com/guillaumeboileaupro/LISA-TDI/pull/58), CI pending: light times and pseudoranges match the Python reference within 2.1e-13 s and LISA Orbits within 3.7e-11 s over one year; about 8 times faster with one worker. [Results](docs/ORBIT_CONVENTIONS.md#native-light-times-clocks-and-pseudoranges-tdi-062).
   - [ ] **TDI-06.3**: Time and memory of the spectral and sky kernels on dense grids, and precision near zeros for each channel.
   - [ ] **TDI-06.4**: CUDA or ROCm, if 06.3 shows a need. Requires a machine with such a GPU.
   - [ ] **TDI-06.5**: Distributed example for Slurm or HTCondor, Linux packages and installation test.
