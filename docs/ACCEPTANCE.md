@@ -71,8 +71,9 @@ A measured glitch catalogue is missing too. Both need outside data, not code.
 | Physical reference, signal | TDI-03.2b, TDI-03.3a |
 | Physical reference, noise | TDI-05.3: LISA Instrument measurements through this TDI and PyTDI ([results](MOVING_ARM_VALIDATION.md#tdi-on-measurements-simulated-by-lisa-instrument)) |
 
-Limits kept: clock, ranging and sideband noises are checked against nested equations
-and through the spectral kernel, not with simulated time series.
+Clock, ranging and sideband noises are also checked on simulated time series
+([results](MOVING_ARM_VALIDATION.md#clocks-sidebands-and-measured-ranges-simulated-by-lisa-instrument)).
+Angular jitter and tilt-to-length coupling are not modelled.
 
 ## Native production gate (TDI-06)
 

@@ -27,6 +27,8 @@ on:
       - "scripts/segment_spectra_pilot.py"
       - "scripts/static_link_noise_pilot.py"
       - "scripts/simulated_measurement_pilot.py"
+      - "scripts/simulated_clock_pilot.py"
+      - "src/lisa_tdi/clock_correction.py"
       - "scripts/sampled_scaling_pilot.py"
       - "scripts/dense_grid_pilot.py"
       - "scripts/sampled_strain_pilot.py"
@@ -205,6 +207,9 @@ jobs:
       - name: Process LISA Instrument measurements with this TDI and PyTDI
         if: matrix.part == 'laser-and-signal'
         run: python -W ignore scripts/simulated_measurement_pilot.py "$RUNNER_TEMP/esa-orbits" --segments 2
+      - name: Correct the clocks of LISA Instrument measurements
+        if: matrix.part == 'laser-and-signal'
+        run: python -W ignore scripts/simulated_clock_pilot.py "$RUNNER_TEMP/esa-orbits" --segments 2
       - name: Compare directional maps with the external reference on two epochs
         if: matrix.part == 'laser-and-signal'
         run: python scripts/external_map_pilot.py "$RUNNER_TEMP/esa-orbits" --days 0 183
