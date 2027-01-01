@@ -45,8 +45,8 @@ the specification.
 | Velocity and relativistic effects | TDI-03.2d and TDI-03.2e |
 
 Limits kept: velocity corrections are first order and separate from the default
-response; Shapiro delays and clocks have a Python reference only. The native port
-belongs to TDI-06.
+response; Shapiro delays and clocks
+have a Python reference and a native form (TDI-06.2).
 
 ## TDI-04
 

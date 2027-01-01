@@ -5,6 +5,7 @@ use pyo3::exceptions::{PyValueError,PyMemoryError};
 use pyo3::types::PyBytes;
 use pyo3::prelude::*;
 mod broadband;
+mod relativistic;
 mod spectral_secondary;
 
 type Term = (usize,f64,f64,f64,[f64;3],[f64;3]);
@@ -73,6 +74,8 @@ fn lisa_tdi_native(module: &Bound<'_,PyModule>) -> PyResult<()> {
     module.add("SPLIT_CARRIER_PRIMITIVES",lisa_tdi_kernels::split_carrier::DRIVER_LABELS.to_vec())?;
     module.add("SPLIT_SIDEBAND_PRIMITIVES",lisa_tdi_kernels::split_carrier::sideband_driver_labels())?;
     module.add_class::<broadband::NativeConstellation>()?;
+    module.add_class::<relativistic::NativeBodies>()?;
+    module.add_class::<relativistic::NativeClocks>()?;
     module.add_class::<broadband::NativeSampledStrain>()?;
     module.add_class::<broadband::NativeFrozenSkyTransfer>()?;
     module.add_class::<broadband::NativePreparedSkyPaths>()?;

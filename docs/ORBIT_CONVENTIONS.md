@@ -69,14 +69,34 @@ difference between them, and the hourly CReMA positions and velocities disagree
 with each other by up to 2.5e-3 m/s (one local check over the whole files), so which file is closer to the true
 trajectory is not known. Light-time rates differ by at most 7.8e-13.
 
+## Native light times, clocks and pseudoranges (TDI-06.2)
+
+`lisa_tdi.native_relativistic` is the Rust form of the same model. It also gives the
+rate of the light time, which the Python reference lacks, and `tabulate` returns
+delays ready for the sampled and spectral TDI kernels.
+
+| One year, hourly (8761 times, six links) | Result |
+|---|---:|
+| Light time and pseudorange minus Python reference, maximum | 2.1e-13 s |
+| Light time and pseudorange minus LISA Orbits, maximum | 3.7e-11 s |
+| Proper clock minus LISA Orbits, maximum | 9.4e-11 s |
+| Python, light times and pseudoranges | 1.66 s |
+| Rust, one worker | 0.22 s |
+
+The comparison with LISA Orbits uses 731 times. Positions of 1.5e11 m are rounded to
+3e-5 m, so 1e-13 s is the precision of both backends. Output is the same bit for bit
+with four workers. In tests, rates match finite differences of the reference to 2e-17.
+
 ## Limits
+
+- The native rate leaves out the drift of the emitter-motion factor, estimated below
+  1e-18. Pseudoranges have no native rate.
 
 - One trajectory and one year. No measured pseudorange, ground tracking or
   onboard clock noise.
 - The built-in Sun position is good to a few kilometres; no JPL ephemeris is used.
 - The existing pilots still use Sun-centred, unscaled states. TDI kernels take any
-  geometry, so transformed states can be passed to them; no native kernel for
-  Shapiro delays or clocks exists yet.
+  geometry, so transformed states can be passed to them.
 
 ## Reproduce
 

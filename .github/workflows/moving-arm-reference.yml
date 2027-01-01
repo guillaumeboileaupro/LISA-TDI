@@ -35,6 +35,8 @@ on:
       - "src/lisa_tdi/intermediary.py"
       - "src/lisa_tdi/velocity_response.py"
       - "src/lisa_tdi/relativistic.py"
+      - "src/lisa_tdi/native_relativistic.py"
+      - "native/rust/src/relativistic.rs"
       - "native/rust/src/velocity.rs"
       - "src/lisa_tdi/sky_map.py"
       - "src/lisa_tdi/frequency_plan.py"

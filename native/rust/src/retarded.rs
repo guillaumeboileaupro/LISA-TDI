@@ -128,7 +128,7 @@ impl<const N:usize> Slab<'_,N>{
 }
 
 // Ordered rows first..first+count, in disjoint contiguous worker chunks.
-fn parallel_rows<const N:usize>(first:usize,count:usize,workers:usize,
+pub(crate) fn parallel_rows<const N:usize>(first:usize,count:usize,workers:usize,
     row:impl Fn(usize)->Result<[f64;N],Error>+Sync)->Result<Vec<[f64;N]>,Error>{
     let chunk=count.div_ceil(workers.min(count));
     let mut out=Vec::new();

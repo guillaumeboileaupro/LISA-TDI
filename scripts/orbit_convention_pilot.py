@@ -32,6 +32,8 @@ from scipy.interpolate import make_interp_spline
 from gw_constants import C_M_S
 from lisa_tdi.ephemeris import GeometricDelays, HermiteOrbit, read_esa_oem_states
 from lisa_tdi.optical_links import LINKS
+from lisa_tdi.native_broadband import NativeGeometry
+from lisa_tdi.native_relativistic import NativeRelativisticDelays
 from lisa_tdi.relativistic import (L_B, Body, ProperClock, RelativisticDelays, barycentric,
     tcb_compatible)
 from moving_arm_laser_pilot import EPOCH, HASHES
@@ -132,6 +134,30 @@ def simulator(folder,t):
     return orbits.compute_ltt(q,links),orbits.compute_ppr(q,links),orbits.compute_tps_deviation(q,[1,2,3])
 
 
+def native_backend(states,at_rest,relativistic,clocks,t,reference):
+    """Rust light times and pseudoranges against Python and LISA Orbits."""
+    hourly = np.arange(0,SPAN_DAYS*24+1)*3600.
+    started = time.perf_counter()
+    light,pseudo = ranges(relativistic,clocks,hourly)
+    python = time.perf_counter()-started
+    delays = NativeRelativisticDelays(NativeGeometry(states),[(GM_SUN,at_rest)])
+    native_clocks = delays.clocks(zero_s=0.,start_s=-DAY,stop_s=(SPAN_DAYS+1)*DAY)
+    started = time.perf_counter()
+    a = delays.light_times(hourly)
+    b,_ = delays.pseudoranges(hourly,native_clocks)
+    native = time.perf_counter()-started
+    shared,_ = delays.pseudoranges(hourly,native_clocks,workers=4)
+    ltt,ppr,tps = reference
+    ranging,deviation = delays.pseudoranges(t,native_clocks)
+    return {"times":len(hourly),"python_s":python,"native_one_worker_s":native,
+        "light_time_minus_python_s":spread(a.light_time_s-light)["max"],
+        "pseudorange_minus_python_s":spread(b-pseudo)["max"],
+        "light_time_minus_lisa_orbits_s":spread(delays.light_times(t).light_time_s-ltt)["max"],
+        "pseudorange_minus_lisa_orbits_s":spread(ranging-ppr)["max"],
+        "clock_minus_lisa_orbits_s":spread(deviation-tps)["max"],
+        "identical_with_four_workers":bool(np.array_equal(b,shared))}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("three_day","tdb","hourly","simulator"):
@@ -154,6 +180,9 @@ def main():
     same = {"light_time_s":spread(light-ltt),"pseudorange_s":spread(pseudo-ppr),"clock_s":spread(own-tps),
         "shapiro_range_s":[float(shapiro.min()),float(shapiro.max())],
         "clock_minus_light_time_s":spread(pseudo-light)}
+
+    still_sun = (table,np.zeros((len(table),3)),np.zeros((len(table),3)))
+    native = native_backend(official,still_sun,relativistic,clocks,t,(ltt,ppr,tps))
 
     # 2. Barycentric states, and planets for the clocks.
     sun = body("sun",table)
@@ -224,7 +253,7 @@ def main():
         "limitations":"one year, Astropy built-in Sun, no ground-tracking or measured pseudoranges",
         "versions":{"lisaorbits":lisaorbits.__version__,"numpy":np.__version__,"erfa":erfa.__version__},
         "source_sha256":{"three_day":HASHES,"hourly":HOURLY_HASHES,"simulator":SIMULATOR_HASHES,"tdb":TDB_HASHES},
-        "epoch_tcb":EPOCH,"span_days":SPAN_DAYS,"same_input_as_lisa_orbits":same,"heliocentric_origin":origin,
+        "epoch_tcb":EPOCH,"span_days":SPAN_DAYS,"same_input_as_lisa_orbits":same,"native_backend":native,"heliocentric_origin":origin,
         "time_scale":scale,"sampling":sampling,"elapsed_s":time.perf_counter()-started}
     text = json.dumps(report)
     if args.output:
@@ -232,6 +261,10 @@ def main():
     print(text)
     if not (same["light_time_s"]["max"] < 1e-9 and same["pseudorange_s"]["max"] < 1e-9):
         raise AssertionError("delays differ from LISA Orbits")
+    if not (max(native["light_time_minus_python_s"],native["pseudorange_minus_python_s"]) < 1e-12
+            and max(native["light_time_minus_lisa_orbits_s"],native["pseudorange_minus_lisa_orbits_s"]) < 1e-9
+            and native["identical_with_four_workers"]):
+        raise AssertionError("native delays differ")
     if not origin["pseudorange_with_planets_and_tides_s"]["variation"] < origin["light_time_s"]["variation"]/50:
         raise AssertionError("pseudoranges depend on the frame")
     if not (identical and max(abs(s-L_B) for s in slopes) < 1e-12):

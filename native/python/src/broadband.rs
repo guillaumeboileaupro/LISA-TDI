@@ -3,13 +3,13 @@ use lisa_tdi_kernels::{broadband::{self, Frame, SampledStrain}, velocity, orbit:
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
-type States=(Vec<f64>,Vec<Vector>,Vec<Vector>);
+pub(crate) type States=(Vec<f64>,Vec<Vector>,Vec<Vector>);
 type Pair=[f64;2];
 
-fn err(e:Error)->PyErr{PyValueError::new_err(format!("native LISA geometry/broadband: {e:?}"))}
+pub(crate) fn err(e:Error)->PyErr{PyValueError::new_err(format!("native LISA geometry/broadband: {e:?}"))}
 
 #[pyclass(frozen)]
-pub struct NativeConstellation { geometry:Constellation }
+pub struct NativeConstellation { pub(crate) geometry:Constellation }
 
 #[pymethods]
 impl NativeConstellation {
