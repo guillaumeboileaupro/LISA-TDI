@@ -1,51 +1,49 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Time-local XYZ response to several polarized sky maps at once.
-use crate::{cross, directional_response, dot, finite, unit, Complex, Error, PathTerm, SkyNode, Sum};
+use crate::sky_kernel::{Block, Response, BLOCK};
+use crate::{cross, dot, finite, hermitian, unit, Complex, Error, PathTerm, SkyNode, Sum};
 use std::thread;
 
 /// Stokes I, Q, U, V per steradian of one pixel in one map.
 pub type Stokes = [f64;4];
 
-fn one_frequency(f: f64, terms: &[PathTerm], sky: &[SkyNode], maps: &[Stokes], out: &mut [[Complex;9]])
+// Frequencies of one worker; out is ordered (frequency, map).
+fn chunk(frequencies:&[f64],terms:&[PathTerm],sky:&[SkyNode],maps:&[Stokes],count:usize,out:&mut [[Complex;9]])
     -> Result<(), Error> {
-    let count=out.len();
     let mut sums=Vec::new();
-    sums.try_reserve_exact(count).map_err(|_|Error::Allocation)?;
-    sums.resize(count,[[Sum::default();2];9]);
-    for (n,node) in sky.iter().enumerate() {
-        let r=directional_response(f,terms,node)?;
-        for i in 0..3 {
-            for j in i..3 {
-                // z[p][q] = F_ip conj(F_jq)
-                let z:[[Complex;2];2]=std::array::from_fn(|p|std::array::from_fn(|q|{
-                    let (a,b)=(r[i][p],r[j][q]);
-                    Complex {re:a.re*b.re+a.im*b.im,im:a.im*b.re-a.re*b.im}
-                }));
-                let (sum,diff)=((z[0][0].re+z[1][1].re,z[0][0].im+z[1][1].im),
-                                (z[0][0].re-z[1][1].re,z[0][0].im-z[1][1].im));
-                let (even,odd)=((z[0][1].re+z[1][0].re,z[0][1].im+z[1][0].im),
-                                (z[0][1].re-z[1][0].re,z[0][1].im-z[1][0].im));
-                for (m,total) in sums.iter_mut().enumerate() {
-                    let [si,sq,su,sv]=maps[m*sky.len()+n];
-                    let w=node.weight_sr/2.;
-                    // Polarization matrix [[I+Q, U-iV], [U+iV, I-Q]]/2.
-                    total[3*i+j][0].add(w*(si*sum.0+sq*diff.0+su*even.0+sv*odd.1));
-                    total[3*i+j][1].add(w*(si*sum.1+sq*diff.1+su*even.1-sv*odd.0));
+    sums.try_reserve_exact(out.len()).map_err(|_|Error::Allocation)?;
+    sums.resize(out.len(),[[Sum::default();2];9]);
+    let mut responses=[Response::default();BLOCK];
+    for (b,nodes) in sky.chunks(BLOCK).enumerate() {
+        let first=b*BLOCK;
+        let block=Block::new(terms,nodes);
+        for (fi,&f) in frequencies.iter().enumerate() {
+            block.respond(f,&mut responses[..nodes.len()])?;
+            for (n,(node,r)) in nodes.iter().zip(&responses).enumerate() {
+                for i in 0..3 {
+                    for j in i..3 {
+                        // z[p][q] = F_ip conj(F_jq)
+                        let z:[[Complex;2];2]=std::array::from_fn(|p|std::array::from_fn(|q|{
+                            let (a,b)=(r[i][p],r[j][q]);
+                            Complex {re:a.re*b.re+a.im*b.im,im:a.im*b.re-a.re*b.im}
+                        }));
+                        let (sum,diff)=((z[0][0].re+z[1][1].re,z[0][0].im+z[1][1].im),
+                                        (z[0][0].re-z[1][1].re,z[0][0].im-z[1][1].im));
+                        let (even,odd)=((z[0][1].re+z[1][0].re,z[0][1].im+z[1][0].im),
+                                        (z[0][1].re-z[1][0].re,z[0][1].im-z[1][0].im));
+                        for (m,total) in sums[fi*count..(fi+1)*count].iter_mut().enumerate() {
+                            let [si,sq,su,sv]=maps[m*sky.len()+first+n];
+                            let w=node.weight_sr/2.;
+                            // Polarization matrix [[I+Q, U-iV], [U+iV, I-Q]]/2.
+                            total[3*i+j][0].add(w*(si*sum.0+sq*diff.0+su*even.0+sv*odd.1));
+                            total[3*i+j][1].add(w*(si*sum.1+sq*diff.1+su*even.1-sv*odd.0));
+                        }
+                    }
                 }
             }
         }
     }
-    for (total,matrix) in sums.iter().zip(out) {
-        for i in 0..3 {
-            for j in i..3 {
-                let re=total[3*i+j][0].value;
-                let im=if i==j {0.} else {total[3*i+j][1].value};
-                if !re.is_finite() || !im.is_finite() {return Err(Error::NonFinite);}
-                matrix[3*i+j]=Complex {re,im};
-                matrix[3*j+i]=Complex {re,im:-im};
-            }
-        }
-    }
+    for (total,matrix) in sums.iter().zip(out) {*matrix=hermitian(total)?;}
     Ok(())
 }
 
@@ -76,10 +74,7 @@ pub fn sky_maps_xyz(frequencies: &[f64], terms: &[PathTerm], sky: &[SkyNode], ma
         let mut jobs=Vec::new();
         for (fs,out) in frequencies.chunks(stride).zip(output.chunks_mut(stride*count)) {
             jobs.push(thread::Builder::new().spawn_scoped(scope,move || {
-                for (&f,row) in fs.iter().zip(out.chunks_mut(count)) {
-                    one_frequency(f,terms,sky,maps,row)?;
-                }
-                Ok::<(),Error>(())
+                chunk(fs,terms,sky,maps,count,out)
             }).map_err(|_|Error::Worker)?);
         }
         for job in jobs {job.join().map_err(|_|Error::Worker)??;}

@@ -48,3 +48,69 @@ order one. [Measurements](results/sampled-scaling.json).
 - One machine, single runs, white noise on synthetic arms. Independent tasks were
   tested as local processes, not on a cluster.
 - No GPU measurement: this machine has none supported by CUDA or ROCm.
+
+## Sky and spectral kernels on dense grids (TDI-06.3)
+
+The sky kernels process 64 directions at a time, and the spectral kernel four paths at a
+time, with a vectorized sine and cosine. AVX2 is used when the processor has it; without
+it the result is the same bit for bit. The output does not depend on the number of
+workers. `isotropic_xyz_response_native` and `sky_map_response_native` also accept a
+`NativeGeometry`: paths then take about 1 ms per epoch instead of 30 ms.
+
+### Measurements
+
+`scripts/dense_grid_pilot.py`, same machine, ESA CReMA orbits, day 30, TDI-2.
+
+Sky response, one epoch and 1000 frequencies:
+
+| Case | Directions | 1 worker | 4 workers | 12 workers |
+|---|---:|---:|---:|---:|
+| Isotropic, 24 x 48 | 1152 | 1.00 s | 0.24 s | 0.14 s |
+| One map, nside 16 | 3072 | 2.94 s | 0.74 s | 0.44 s |
+| Eight maps, nside 16 | 3072 | 3.37 s | 0.81 s | 0.47 s |
+
+Before the change, the isotropic case took 2.86, 0.69 and 0.46 s. Peak memory added is
+below 10 MiB in every case.
+
+Spectral band covariance, segments of 256 samples, bandwidth 2:
+
+| Noises | Segments | Frequency nodes | 1 worker | 4 workers | 12 workers | Peak memory added |
+|---:|---:|---:|---:|---:|---:|---:|
+| 12 | 24 | 256 | 2.43 s | 0.76 s | 0.75 s | 29 MiB |
+| 39 | 24 | 256 | 6.79 s | 2.27 s | 2.47 s | 69 MiB |
+| 39 | 24 | 512 | 13.1 s | 4.5 s | 4.7 s | 69 MiB |
+| 39 | 48 | 256 | 13.3 s | 4.9 s | 4.8 s | 141 MiB |
+
+Time is proportional to segments and to nodes. Before the change, the first two cases
+took 3.2 to 3.5 s and 8.2 to 8.3 s with one worker. Memory is the largest of the three
+worker counts.
+
+### Precision of each channel
+
+Relative error of the isotropic response against an 80-bit sum over the same paths and
+72 directions:
+
+| Frequency | T/A | A | E | T |
+|---|---:|---:|---:|---:|
+| 0.01 mHz | 1.4e-5 | 9e-11 | 8e-12 | 2e-8 |
+| 0.1 mHz | 1.4e-5 | 8e-13 | 4e-15 | 1.1e-10 |
+| 1 mHz | 1.4e-5 | 9e-15 | 1e-16 | 3e-12 |
+| First four TDI zeros | 0.16 to 2.1 | 2.4e-12 | 4e-13 | 7e-12 |
+
+The last line gives the largest error over the four zeros. T loses precision at low
+frequency because it is a small difference of large terms, but double precision is
+enough: no change of algorithm is needed. Precision of the spectral kernel near zeros is
+checked by `near_null_pilot.py`. [Measurements](results/dense-grid-crema.json).
+
+### Is a GPU needed?
+
+Not for the sky response: a one-year grid of 365 epochs and 1000 frequencies at nside 16
+would take about 3 minutes with 12 workers, by extrapolation. The spectral covariance is
+the slower kernel, and stops gaining after 4 workers in these cases. Sharing its
+segments between more workers or tasks comes before a GPU version.
+
+### Limits
+
+- One machine, single runs: times vary by about 15 %.
+- The 80-bit sum checks arithmetic only, not paths or angular resolution.
+- One epoch. The full 57-noise model and the day-long band were not timed here.

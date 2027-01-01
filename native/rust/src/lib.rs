@@ -86,29 +86,41 @@ fn directional_response(f: f64, terms: &[PathTerm], sky_node: &SkyNode)
     Ok(response)
 }
 
-fn one_frequency(f: f64, terms: &[PathTerm], sky: &[SkyNode])
-    -> Result<[Complex;9], Error> {
-    let mut real=[Sum::default();9];
-    let mut imag=[Sum::default();9];
-    for sky_node in sky {
-        let response=directional_response(f, terms, sky_node)?;
-        let w=sky_node.weight_sr/(8.*PI);
-        for i in 0..3 {
-            for j in i..3 {
-                for p in 0..2 {
-                    let a=response[i][p];
-                    let b=response[j][p];
-                    real[3*i+j].add(w*(a.re*b.re+a.im*b.im));
-                    imag[3*i+j].add(w*(a.im*b.re-a.re*b.im));
+// Frequencies of one worker. Directions are taken in blocks, in fixed order.
+fn isotropic_chunk(frequencies:&[f64],terms:&[PathTerm],sky:&[SkyNode],out:&mut [[Complex;9]])
+    -> Result<(), Error> {
+    let mut sums=Vec::new();
+    sums.try_reserve_exact(frequencies.len()).map_err(|_|Error::Allocation)?;
+    sums.resize(frequencies.len(),[[Sum::default();2];9]);
+    let mut responses=[sky_kernel::Response::default();sky_kernel::BLOCK];
+    for nodes in sky.chunks(sky_kernel::BLOCK) {
+        let block=sky_kernel::Block::new(terms,nodes);
+        for (&f,total) in frequencies.iter().zip(&mut sums) {
+            let responses=&mut responses[..nodes.len()];
+            block.respond(f,responses)?;
+            for (node,response) in nodes.iter().zip(responses) {
+                let w=node.weight_sr/(8.*PI);
+                for i in 0..3 {
+                    for j in i..3 {
+                        for (a,b) in response[i].iter().zip(&response[j]) {
+                            total[3*i+j][0].add(w*(a.re*b.re+a.im*b.im));
+                            total[3*i+j][1].add(w*(a.im*b.re-a.re*b.im));
+                        }
+                    }
                 }
             }
         }
     }
+    for (total,matrix) in sums.iter().zip(out) {*matrix=hermitian(total)?;}
+    Ok(())
+}
+
+fn hermitian(total:&[[Sum;2];9])->Result<[Complex;9],Error> {
     let mut matrix=[Complex::default();9];
     for i in 0..3 {
         for j in i..3 {
-            let re=real[3*i+j].value;
-            let im=if i==j {0.} else {imag[3*i+j].value};
+            let re=total[3*i+j][0].value;
+            let im=if i==j {0.} else {total[3*i+j][1].value};
             if !re.is_finite() || !im.is_finite() { return Err(Error::NonFinite); }
             matrix[3*i+j]=Complex {re,im};
             matrix[3*j+i]=Complex {re,im:-im};
@@ -143,10 +155,7 @@ pub fn isotropic_xyz(frequencies: &[f64], terms: &[PathTerm], sky: &[SkyNode],
         let mut handles=Vec::new();
         for (f,out) in frequencies.chunks(chunk).zip(output.chunks_mut(chunk)) {
             let handle=thread::Builder::new().spawn_scoped(scope,move || {
-                for (&frequency,result) in f.iter().zip(out) {
-                    *result=one_frequency(frequency,terms,sky)?;
-                }
-                Ok::<(),Error>(())
+                isotropic_chunk(f,terms,sky,out)
             }).map_err(|_|Error::Worker)?;
             handles.push(handle);
         }
@@ -179,6 +188,7 @@ mod tests {
     }
 }
 
+mod sky_kernel;
 pub mod retarded;
 pub mod sky_map;
 

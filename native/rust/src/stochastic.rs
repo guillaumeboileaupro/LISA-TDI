@@ -39,6 +39,19 @@ fn path_terms(geometry: &Constellation, t: f64, generation: usize,
     Ok(())
 }
 
+/// Retarded paths of one epoch, receivers relative to spacecraft 1 at that
+/// epoch: the common phase this removes cancels in every covariance.
+pub fn sky_terms(geometry: &Constellation, epoch: f64, generation: usize) -> Result<Vec<PathTerm>, Error> {
+    if generation!=1 && generation!=2 { return Err(Error::InvalidInput); }
+    let mut terms=vec![EMPTY_TERM;24*generation];
+    path_terms(geometry,epoch,generation,&mut terms)?;
+    let origin=geometry.state(0,epoch)?.0;
+    for term in &mut terms {
+        for (x,o) in term.receiver_offset_m.iter_mut().zip(origin) { *x-=o; }
+    }
+    Ok(terms)
+}
+
 fn checked_count(a: usize, b: usize, bytes: usize, budget: usize) -> Result<usize, Error> {
     let n=a.checked_mul(b).ok_or(Error::Allocation)?;
     if n.checked_mul(bytes).ok_or(Error::Allocation)? > budget { return Err(Error::Allocation); }

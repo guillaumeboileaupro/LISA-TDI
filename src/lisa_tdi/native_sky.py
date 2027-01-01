@@ -3,6 +3,7 @@
 import numpy as np
 
 from .ephemeris import GeometricDelays
+from .native_broadband import NativeGeometry
 from .plane_wave import _link_geometry, _retarded_terms
 from .sky_map import HealpixMap, polarization_bases
 from .sky_response import SkyQuadrature
@@ -18,6 +19,10 @@ def _grids(times_s,frequencies_hz):
 
 def _terms(epoch,geometry,generation):
     """Retarded paths, with positions relative to spacecraft 1 at the epoch."""
+    if isinstance(geometry,NativeGeometry):
+        if type(generation) is not int or generation not in (1,2):
+            raise ValueError("generation must be 1 or 2")
+        return geometry._native.sky_terms(float(epoch),generation)
     origin=geometry.spacecraft[0].state(np.array([epoch]))[0][0]
     terms=[]
     for i,sign,q,offset,tau,jac,link in _retarded_terms(np.array([epoch]),geometry,generation):
@@ -31,6 +36,9 @@ def isotropic_xyz_response_native(times_s, frequencies_hz, *, geometry, sky,
                                   generation, workers=1):
     """Same time-local total-strain covariance as the independent reference.
 
+    geometry may be a NativeGeometry: paths are then solved in Rust, which
+    matters for small skies and many epochs.
+
     Converts path terms and sky nodes to owned primitive arrays. The native
     kernel releases the GIL, splits frequency chunks across CPU workers and
     streams angular accumulation; no Python fallback on missing extension.
@@ -38,7 +46,7 @@ def isotropic_xyz_response_native(times_s, frequencies_hz, *, geometry, sky,
     from lisa_tdi_native import isotropic_covariance
 
     if (np.iscomplexobj(times_s) or np.iscomplexobj(frequencies_hz)
-            or not isinstance(geometry,GeometricDelays) or not isinstance(sky,SkyQuadrature)
+            or not isinstance(geometry,(GeometricDelays,NativeGeometry)) or not isinstance(sky,SkyQuadrature)
             or type(workers) is not int or not 1<=workers<=256):
         raise ValueError("invalid native response inputs")
     t,f=_grids(times_s,frequencies_hz)
@@ -61,8 +69,8 @@ def sky_map_response_native(times_s,frequencies_hz,maps,*,geometry,generation,wo
     from lisa_tdi_native import sky_maps_covariance
 
     maps=tuple(maps)
-    if (np.iscomplexobj(times_s) or np.iscomplexobj(frequencies_hz) or not isinstance(geometry,GeometricDelays)
-            or not maps or not all(isinstance(m,HealpixMap) for m in maps)
+    if (np.iscomplexobj(times_s) or np.iscomplexobj(frequencies_hz)
+            or not isinstance(geometry,(GeometricDelays,NativeGeometry)) or not maps or not all(isinstance(m,HealpixMap) for m in maps)
             or len({(m.nside,m.ordering,m.frame) for m in maps})!=1
             or type(workers) is not int or not 1<=workers<=256):
         raise ValueError("invalid native sky map inputs")
