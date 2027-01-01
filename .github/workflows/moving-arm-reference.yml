@@ -27,6 +27,8 @@ on:
       - "scripts/segment_spectra_pilot.py"
       - "scripts/static_link_noise_pilot.py"
       - "scripts/simulated_measurement_pilot.py"
+      - "scripts/sampled_scaling_pilot.py"
+      - "src/lisa_tdi/native_retarded.py"
       - "src/lisa_tdi/segment_spectra.py"
       - "src/lisa_tdi/michelson.py"
       - "src/lisa_tdi/retarded.py"
@@ -103,6 +105,9 @@ jobs:
       - name: Compare time-domain static link noise with the analytic CSD
         if: matrix.part == 'covariance'
         run: python scripts/static_link_noise_pilot.py --realizations 16
+      - name: Measure sampled TDI time, memory and independent tasks
+        if: matrix.part == 'covariance'
+        run: python scripts/sampled_scaling_pilot.py --sizes 65536 262144
       - name: Check native moving secondary noise and spectral closure
         if: matrix.part == 'covariance'
         run: python scripts/moving_arm_secondary_pilot.py "$RUNNER_TEMP/esa-orbits" --noise-workers 4 --compare-noise-reference

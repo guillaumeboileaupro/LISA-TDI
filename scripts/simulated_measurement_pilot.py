@@ -26,10 +26,10 @@ from lisainstrument.streams.numpy_store import store_bundle_numpy
 from pytdi import michelson
 
 from lisa_tdi.channel_basis import xyz_to_aet_matrix
-from lisa_tdi.intermediary import MOSAS, _CYCLIC, _adjacent, eta_links
+from lisa_tdi.intermediary import MOSAS, _CYCLIC, _adjacent
 from lisa_tdi.michelson import Measurement, static_michelson_transfer
 from lisa_tdi.native_broadband import NativeGeometry
-from lisa_tdi.native_retarded import michelson_xyz_native
+from lisa_tdi.native_retarded import eta_links_native, michelson_xyz_native
 from lisa_tdi.optical_links import LINKS
 from lisa_tdi.segment_spectra import expected_estimate, whitened
 from moving_arm_laser_pilot import EPOCH, HASHES
@@ -71,7 +71,7 @@ def simulate(path,size,seed,noises):
 
 
 def own_tdi(data,start,table,generation):
-    eta,ok = eta_links(*(data[k] for k in KINDS),start_s=start,cadence_s=DT,delays=table)
+    eta,ok = eta_links_native(*(data[k] for k in KINDS),start_s=start,cadence_s=DT,delays=table,workers=4)
     use = np.flatnonzero(ok.all(axis=1))
     first,last = use[0],use[-1]+1
     r = michelson_xyz_native(eta[first:last],start_s=start+first*DT,cadence_s=DT,delays=table,

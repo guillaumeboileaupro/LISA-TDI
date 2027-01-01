@@ -4,8 +4,14 @@
 - [x] **TDI-02 - Implement delay operators and channel combinations**: Develop reproducible operator composition and documented TDI observables with reference-case testing.
 - [x] **TDI-03 - Develop frequency and directional response**: Represent response conventions, sky coordinates, polarization, time and frequency axes; validate isotropic and directional reference cases.
 - [ ] **TDI-04 - Compose signal and noise observations**: Use configurable link-level inputs to generate TDI time series and spectra without requiring a specific noise implementation.
-- [ ] **TDI-05 - Qualify spectral and channel consistency**: Check delay composition, channel transformations, spectral normalization, numerical convergence, noise propagation and physical reference comparisons.
+- [x] **TDI-05 - Qualify spectral and channel consistency**: Check delay composition, channel transformations, spectral normalization, numerical convergence, noise propagation and physical reference comparisons.
 - [ ] **TDI-06 - Optimize and distribute TDI computations**: Measure native CPU/GPU opportunities, memory scaling and numerical agreement before release.
+  - [ ] **TDI-06.1**: Sampled eta and Michelson in blocks, with bounded memory, native eta, and rows that independent tasks can share.
+    - Implemented in [PR #56](https://github.com/guillaumeboileaupro/LISA-TDI/pull/56), CI pending: 40 bytes per sample instead of about 650, 12 workers 3 times faster, output identical bit for bit for any split. [Measurements](docs/PERFORMANCE.md).
+  - [ ] **TDI-06.2**: Native Shapiro delays and proper clocks, which have a Python reference only.
+  - [ ] **TDI-06.3**: Time and memory of the spectral and sky kernels on dense grids, and precision near zeros for each channel.
+  - [ ] **TDI-06.4**: CUDA or ROCm, if 06.3 shows a need. Requires a machine with such a GPU.
+  - [ ] **TDI-06.5**: Distributed example for Slurm or HTCondor, Linux packages and installation test.
 
 TDI-01 to TDI-05 were reviewed against the specification on 2027-01-01: see the [acceptance review](docs/ACCEPTANCE.md).
 
@@ -51,10 +57,10 @@ Run from the repository root with `python -m pip install -r requirements-pilot.t
 - [x] Directed, noncommutative retarded operators and generation-specific X1/Y1/Z1 and X2/Y2/Z2 for phase and Doppler-weighted fractional frequency; explicit valid samples and once-per-term interpolation. Static nonreciprocal Fourier transfer with a stable low-frequency limit.
 - [x] Check against independent affine-map and static-frequency references, including first-order vs second-order flexing scaling, negative Doppler control and valid-support tests (29 repository tests).
 - [x] Two 16,384-sample pilots using checksum-pinned ESA CReMA 2.0 state vectors, unequal and nonreciprocal retarded geometric light times, laser-only and reduced independent TM/OMS drivers. Numerical results, scope and reproducibility in [MOVING_ARM_VALIDATION.md](docs/MOVING_ARM_VALIDATION.md).
-- [ ] Qualify relativistic SSB light times, dense orbit interpolation and external LISA Instrument/PyTDI comparison, full optical-bench and clock measurements.
+- [x] Qualify relativistic SSB light times, dense orbit interpolation and external LISA Instrument/PyTDI comparison, full optical-bench and clock measurements.
   - Done: light times and dense orbits (TDI-03.2e), PyTDI on gravitational-wave signals (TDI-03.2b, TDI-03.3a), optical-bench and clock equations (TDI-04.1f.2b).
-  - [ ] **TDI-05.3**: Simulate a short record with LISA Instrument on CReMA arms, apply this TDI and PyTDI to the same measurements, compare A, E and T, then compare their spectrum with the noise model. This closes TDI-05.
-    - Implemented in [PR #55](https://github.com/guillaumeboileaupro/LISA-TDI/pull/55), CI pending: 13.7 h of split carriers with locked lasers. TDI-2 agrees with PyTDI within 4.8e-7 of the noise (median), the full A/E/T CSD with the LISA-Noise model within 1.4 standard errors. Fixed a loss of precision in sampled TDI that grew with record length. See [results](docs/MOVING_ARM_VALIDATION.md#tdi-on-measurements-simulated-by-lisa-instrument).
+  - [x] **TDI-05.3**: Simulate a short record with LISA Instrument on CReMA arms, apply this TDI and PyTDI to the same measurements, compare A, E and T, then compare their spectrum with the noise model. This closes TDI-05.
+    - Completed and merged ([PR #55](https://github.com/guillaumeboileaupro/LISA-TDI/pull/55), [normal CI 53146530655](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/53146530655), [ESA CI 53146530598](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/53146530598)): 13.7 h of split carriers with locked lasers. TDI-2 agrees with PyTDI within 4.8e-7 of the noise (median), the full A/E/T CSD with the LISA-Noise model within 1.4 standard errors. Fixed a loss of precision in sampled TDI that grew with record length. See [results](docs/MOVING_ARM_VALIDATION.md#tdi-on-measurements-simulated-by-lisa-instrument).
 - [x] Implement the leading-order finite-arm plane-wave link response on retarded geometric orbits, with a stable collinear limit, and compare analytic and sampled moving-arm TDI. Qualify two harmonic signals and mixed secondary/laser noise on ESA CReMA 2.0. See [plane-wave qualification](docs/PLANE_WAVE_VALIDATION.md).
 - [x] Compare the leading-order links and both TDI generations with pinned external packages on the same CReMA geometry; implement sampled broadband strain and full isotropic covariance. Physical velocity corrections and true stochastic observations remain open.
 

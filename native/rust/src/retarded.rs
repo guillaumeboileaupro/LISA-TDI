@@ -83,23 +83,69 @@ fn weights(degree:usize)->Result<[f64;32],Error>{
 // Shift all barycentric terms by the nearest-pole distance: it cancels in
 // the quotient and prevents overflow at a query very close to a grid point.
 // q is relative to sample base, as in stencil(): the fractional part keeps the
-// precision of the delay however long the record is.
-fn sample(x:&[[f64;6]],link:usize,base:usize,q:f64,degree:usize,w:&[f64;32])->Option<f64>{
-    if !q.is_finite() || q.abs()>x.len() as f64 {return None;}
+// precision of the delay however long the record is. None: outside the record
+// of total samples. get fails when the caller supplied too small a slab.
+fn sample(total:usize,base:usize,q:f64,degree:usize,w:&[f64;32],get:impl Fn(usize)->Result<f64,Error>)
+    ->Result<Option<f64>,Error>{
+    if !q.is_finite() || q.abs()>total as f64 {return Ok(None);}
     let whole=q.floor();
-    let center=base.checked_add_signed(whole as isize)?;
+    let Some(center)=base.checked_add_signed(whole as isize) else {return Ok(None)};
     let u=q-whole;
-    if u==0. {return x.get(center).map(|row|row[link]);}
-    let start=center.checked_sub(degree/2)?;
-    if start+degree>=x.len(){return None;}
+    if u==0. {return if center<total {get(center).map(Some)}else{Ok(None)};}
+    let Some(start)=center.checked_sub(degree/2) else {return Ok(None)};
+    if start+degree>=total{return Ok(None);}
     let scale=u.min(1.-u);
     let (mut numerator,mut denominator)=(0.,0.);
     for (k,&weight) in w.iter().take(degree+1).enumerate(){
         let term=weight*(scale/(u-(k as f64-(degree/2) as f64)));
-        numerator+=term*x[start+k][link];
+        numerator+=term*get(start+k)?;
         denominator+=term;
     }
-    Some(numerator/denominator)
+    Ok(Some(numerator/denominator))
+}
+
+/// Consecutive rows of a longer record: values holds rows origin.. of a
+/// record of total samples. Validity always refers to the whole record.
+#[derive(Clone,Copy,Debug)]
+pub struct Slab<'a,const N:usize>{pub values:&'a [[f64;N]],pub origin:usize,pub total:usize}
+impl<const N:usize> Slab<'_,N>{
+    fn check(&self,grid:&SampleGrid,first:usize,count:usize)->Result<(),Error>{
+        let end=self.origin.checked_add(self.values.len()).ok_or(Error::InvalidInput)?;
+        let stop=first.checked_add(count).ok_or(Error::InvalidInput)?;
+        let time=|i:usize|grid.start_s+grid.cadence_s*i as f64;
+        if self.total<=grid.degree || end>self.total || count==0 || stop>self.total
+            || !self.values.iter().flatten().all(|v|v.is_finite())
+            || !grid.start_s.is_finite() || !grid.cadence_s.is_finite() || grid.cadence_s<=0.
+            || grid.workers==0 || grid.workers>256
+            || !(first..stop).all(|i|time(i).is_finite() && (i==0 || time(i)>time(i-1))){
+            return Err(Error::InvalidInput);
+        }
+        Ok(())
+    }
+    fn row(&self,i:usize)->Result<&[f64;N],Error>{
+        i.checked_sub(self.origin).and_then(|k|self.values.get(k)).ok_or(Error::InvalidInput)
+    }
+}
+
+// Ordered rows first..first+count, in disjoint contiguous worker chunks.
+fn parallel_rows<const N:usize>(first:usize,count:usize,workers:usize,
+    row:impl Fn(usize)->Result<[f64;N],Error>+Sync)->Result<Vec<[f64;N]>,Error>{
+    let chunk=count.div_ceil(workers.min(count));
+    let mut out=Vec::new();
+    out.try_reserve_exact(count).map_err(|_|Error::Allocation)?;
+    out.resize(count,[f64::NAN;N]);
+    thread::scope(|scope|{
+        let jobs=out.chunks_mut(chunk).enumerate().map(|(c,part)|{
+            let row=&row;
+            scope.spawn(move ||->Result<(),Error>{
+                for (k,slot) in part.iter_mut().enumerate(){*slot=row(first+c*chunk+k)?;}
+                Ok(())
+            })
+        }).collect::<Vec<_>>();
+        for job in jobs {job.join().map_err(|_|Error::Worker)??;}
+        Ok::<_,Error>(())
+    })?;
+    Ok(out)
 }
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
@@ -123,28 +169,31 @@ pub struct SampleGrid {
 /// periodic wrap. Sample-parallel workers write disjoint ordered chunks.
 pub fn michelson_xyz(x:&[[f64;6]], delays:&DelayTable<'_>, grid:SampleGrid)
     ->Result<Vec<Row>,Error>{
+    let rows=michelson_block(Slab{values:x,origin:0,total:x.len()},delays,grid,0,x.len())?;
+    Ok(rows.into_iter().map(|xyz|Row{xyz,valid:xyz.map(|v|!v.is_nan())}).collect())
+}
+
+/// Rows first..first+count of the same result, from a slab of the record.
+/// Values do not depend on the split. NaN marks a channel without support in
+/// the record; a slab shorter than the delays need is an error.
+pub fn michelson_block(x:Slab<'_,6>,delays:&DelayTable<'_>,grid:SampleGrid,first:usize,count:usize)
+    ->Result<Vec<[f64;3]>,Error>{
     let w=weights(grid.degree)?;
     let paths=paths(grid.generation)?;
-    if x.len()<=grid.degree || !x.iter().flatten().all(|v|v.is_finite())
-        || !grid.start_s.is_finite() || !grid.cadence_s.is_finite() || grid.cadence_s<=0.
-        || grid.workers==0 || grid.workers>256 {return Err(Error::InvalidInput);}
-    let time=|i:usize|grid.start_s+grid.cadence_s*i as f64;
-    if !(1..x.len()).all(|i|time(i).is_finite() && time(i)>time(i-1)){
-        return Err(Error::InvalidInput);
-    }
-    let row=|i:usize|->Result<Row,Error>{
-        let t=time(i);
-        let mut out=Row{xyz:[0.;3],valid:[true;3]};
-        for (channel,beams) in paths.iter().enumerate(){
+    x.check(&grid,first,count)?;
+    parallel_rows(first,count,grid.workers,|i|{
+        let t=grid.start_s+grid.cadence_s*i as f64;
+        let mut out=[0.;3];
+        for (value,beams) in out.iter_mut().zip(&paths){
+            let mut valid=true;
             for (b,beam) in beams.iter().enumerate(){
                 let sign=if b==0 {1.}else{-1.};
                 let (mut offset,mut jac)=(0.,1.);
                 let len=4*grid.generation;
                 for (k,&link) in beam.iter().take(len).enumerate(){
-                    if let Some(value)=sample(x,link,i,-offset/grid.cadence_s,grid.degree,&w){
-                        let weighted=if grid.observable==Observable::FractionalFrequency {jac*value}else{value};
-                        out.xyz[channel]+=sign*weighted;
-                    }else{out.valid[channel]=false;}
+                    if let Some(v)=sample(x.total,i,-offset/grid.cadence_s,grid.degree,&w,|j|Ok(x.row(j)?[link]))?{
+                        *value+=sign*if grid.observable==Observable::FractionalFrequency {jac*v}else{v};
+                    }else{valid=false;}
                     // Even invalid samples must have consistent ephemeris support.
                     if k+1<len{
                         let (tau,rate)=delays.at(link,t-offset)?;
@@ -154,20 +203,48 @@ pub fn michelson_xyz(x:&[[f64;6]], delays:&DelayTable<'_>, grid:SampleGrid)
                     }
                 }
             }
-            if !out.valid[channel]{out.xyz[channel]=f64::NAN;}
-            else if !out.xyz[channel].is_finite(){return Err(Error::NonFinite);}
+            if !valid{*value=f64::NAN;}
+            else if !value.is_finite(){return Err(Error::NonFinite);}
         }
         Ok(out)
-    };
-    let chunk=x.len().div_ceil(grid.workers.min(x.len()));
-    thread::scope(|scope|{
-        let jobs=(0..x.len()).step_by(chunk).map(|start|{
-            let row=&row;
-            scope.spawn(move || (start..(start+chunk).min(x.len())).map(row).collect::<Result<Vec<_>,_>>())
-        }).collect::<Vec<_>>();
-        let mut out=Vec::new();
-        out.try_reserve_exact(x.len()).map_err(|_|Error::Allocation)?;
-        for job in jobs {out.extend(job.join().map_err(|_|Error::Worker)??);}
+    })
+}
+
+/// Six eta links, in LINKS order, from split carriers in fractional frequency.
+/// Columns: SCI, REF then TMI, each in receiver-first MOSA order 12, 21, 13,
+/// 31, 23, 32, which pairs MOSA column k with the link received there.
+/// Delayed terms carry 1-d'. Same slab and NaN rules as michelson_block.
+pub fn eta_block(x:Slab<'_,18>,delays:&DelayTable<'_>,grid:SampleGrid,first:usize,count:usize)
+    ->Result<Vec<[f64;6]>,Error>{
+    // Columns of the MOSA sharing the spacecraft of MOSA k.
+    const ADJACENT:[usize;6]=[2,4,0,5,1,3];
+    // MOSAs 12, 23 and 31 refer the remote laser to its neighbour.
+    const CYCLIC:[bool;6]=[true,false,false,true,true,false];
+    const REF:usize=6;
+    const TMI:usize=12;
+    let w=weights(grid.degree)?;
+    if grid.observable!=Observable::FractionalFrequency{return Err(Error::InvalidInput);}
+    x.check(&grid,first,count)?;
+    parallel_rows(first,count,grid.workers,|i|{
+        let t=grid.start_s+grid.cadence_s*i as f64;
+        let here=x.row(i)?;
+        let mut out=[f64::NAN;6];
+        for (link,value) in out.iter_mut().enumerate(){
+            // Link sr is received on MOSA rs; the remote MOSA is sr itself.
+            let (m,far)=(link^1,link);
+            let mut local=here[m]+(here[REF+m]-here[TMI+m])/2.;
+            if !CYCLIC[m]{local+=(here[REF+ADJACENT[m]]-here[REF+m])/2.;}
+            let (tau,rate)=delays.at(link,t)?;
+            let remote=sample(x.total,i,-tau/grid.cadence_s,grid.degree,&w,|j|{
+                let r=x.row(j)?;
+                let v=(r[REF+far]-r[TMI+far])/2.;
+                Ok(if CYCLIC[m]{v+(r[REF+far]-r[REF+ADJACENT[far]])/2.}else{v})
+            })?;
+            if let Some(v)=remote{
+                *value=local+(1.-rate)*v;
+                if !value.is_finite(){return Err(Error::NonFinite);}
+            }
+        }
         Ok(out)
     })
 }
@@ -675,11 +752,32 @@ mod tests{
     fn cubic_stencil(){
         let x=(0..32).map(|i|[(i as f64).powi(3);6]).collect::<Vec<_>>();
         let w=weights(7).unwrap();
-        assert!(sample(&x,0,0,0.5,7,&w).is_none());
-        assert!(sample(&x,0,2,-2.5,7,&w).is_none() && sample(&x,0,31,1.,7,&w).is_none());
-        assert_eq!(sample(&x,0,20,-7.125,7,&w),sample(&x,0,12,0.875,7,&w));
-        assert_eq!(sample(&x,0,0,31.,7,&w),Some(31_f64.powi(3)));
-        assert!((sample(&x,0,0,12.875,7,&w).unwrap()/12.875_f64.powi(3)-1.).abs()<1e-14);
+        let at=|base,q|sample(x.len(),base,q,7,&w,|i|Ok(x[i][0])).unwrap();
+        assert!(at(0,0.5).is_none() && at(2,-2.5).is_none() && at(31,1.).is_none());
+        assert_eq!(at(20,-7.125),at(12,0.875));
+        assert_eq!(at(0,31.),Some(31_f64.powi(3)));
+        assert!((at(0,12.875).unwrap()/12.875_f64.powi(3)-1.).abs()<1e-14);
+    }
+    #[test]
+    fn blocks_reproduce_the_whole_record(){
+        let times=[-200.,2000.];
+        let rates=[[1e-4,-2e-4,3e-4,0.,1e-4,-1e-4];2];
+        let delays=times.map(|t:f64|std::array::from_fn(|j|8.+0.1*j as f64+t*rates[0][j]));
+        let table=DelayTable::new(&times,&delays,&rates).unwrap();
+        let grid=SampleGrid{start_s:3.,cadence_s:0.5,generation:2,
+            observable:Observable::FractionalFrequency,degree:15,workers:3};
+        let x=(0..700).map(|i|std::array::from_fn(|j|((i*(j+3)) as f64*0.07).sin())).collect::<Vec<[f64;18]>>();
+        let all=Slab{values:&x,origin:0,total:700};
+        let eta=eta_block(all,&table,grid,0,700).unwrap();
+        let part=eta_block(Slab{values:&x[260..420],origin:260,total:700},&table,grid,301,97).unwrap();
+        assert_eq!(part,eta[301..398]);
+        assert!(eta[0].iter().all(|v|v.is_nan()) && eta[699].iter().all(|v|!v.is_nan()));
+        assert!(eta_block(Slab{values:&x[300..420],origin:300,total:700},&table,grid,301,97).is_err());
+        let y=x.iter().map(|r|std::array::from_fn(|j|r[j])).collect::<Vec<[f64;6]>>();
+        let whole=michelson_block(Slab{values:&y,origin:0,total:700},&table,grid,0,700).unwrap();
+        let part=michelson_block(Slab{values:&y[150..420],origin:150,total:700},&table,grid,301,97).unwrap();
+        assert_eq!(part,whole[301..398]);
+        assert!(michelson_block(Slab{values:&y,origin:1,total:700},&table,grid,0,10).is_err());
     }
     #[test]
     fn secondary_integer_grid_reuses_opposite_tm_driver(){
