@@ -81,8 +81,7 @@ Record the exact test command, input/model versions, expected quantities and tol
 | TDI-03.3 / TDI-03.4 | TDI-03.2b | Solid angle and polarization convention, isotropic limit and convergence, independent multipole check. |
 | TDI-04.1b / TDI-05.2 | GW-Core provenance, LISA-Noise drivers and TDI-03.3 | Separate component seeds, explicit segment duration/band and response, complex CSD including finite-realization cross terms, calibrated ensemble uncertainty. |
 
-The full parent milestones remain open until the independent references and
-broadband/directional checks are complete.
+Status of the parent milestones: [acceptance review](docs/ACCEPTANCE.md).
 
 ### Next integration boundary
 
