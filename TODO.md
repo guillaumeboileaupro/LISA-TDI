@@ -18,8 +18,8 @@
     - Completed and merged ([PR #60](https://github.com/guillaumeboileaupro/LISA-TDI/pull/60), [CI 53185635311](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/53185635311)): wheels for Python 3.10 to 3.13 installed and checked in clean environments, glibc 2.28 included; sampled TDI split in 6 tasks by a real one-node Slurm and HTCondor, identical to one task. Not tested on a cluster. [Use and limits](docs/PERFORMANCE.md#slurm-htcondor-and-linux-packages-tdi-065).
   - [x] **TDI-06.6**: Sampled strain response in blocks, with bounded memory.
     - Completed and merged ([PR #62](https://github.com/guillaumeboileaupro/LISA-TDI/pull/62), [normal CI 53187257878](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/53187257878), [ESA CI 53187257946](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/53187257946)): 50 bytes per sample instead of about 500, for 1,048,576 samples; any split gives the same bits. [Measurements](docs/PERFORMANCE.md#sampled-strain-response-in-blocks-tdi-066).
-  - [ ] **TDI-06.7**: Rust form of the ranging and laser noise product (`ranging_laser_csd`).
-    - Implemented in [PR #63](https://github.com/guillaumeboileaupro/LISA-TDI/pull/63), CI pending: agrees with Python within 1e-10 of the channel levels; 16,000 nodes in 0.32 s with 4 workers instead of 1.29 s, and 74 MiB instead of 239. [Results](docs/COMPILED_RESPONSE_VALIDATION.md).
+  - [x] **TDI-06.7**: Rust form of the ranging and laser noise product (`ranging_laser_csd`).
+    - Completed and merged ([PR #63](https://github.com/guillaumeboileaupro/LISA-TDI/pull/63), [normal CI 53188718737](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/53188718737), [ESA CI 53188718732](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/53188718732)): agrees with Python within 1e-10 of the channel levels; 16,000 nodes in 0.32 s with 4 workers instead of 1.29 s, and 74 MiB instead of 239. [Results](docs/COMPILED_RESPONSE_VALIDATION.md).
 
 The native production gate is still open: see [what is missing](docs/ACCEPTANCE.md#native-production-gate-tdi-06).
 
@@ -115,6 +115,7 @@ independent SSB or relativistic orbit model.
 
 - [x] **Native sky-kernel bounded qualification**: Independent Rust CPU-parallel angular covariance with PyO3 adapter; analytic one-link result, worker determinism and Python reference parity passed CI. The [manual CReMA pilot](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52419218952) passed: 4 epochs, 16 frequencies, 24x48 angular nodes, max relative AET matrix error 1.07e-12, bitwise identical 1/4-worker output. See [directional qualification](docs/DIRECTIONAL_RESPONSE_VALIDATION.md).
 - [ ] **Native production scaling and remaining kernels**: Port retarded orbit/path preparation and arbitrary sampled broadband strain; qualify dense grids, per-channel near-null precision, memory scaling, CUDA/ROCm and distributed execution. The bounded angular pilot alone does not close the native production gate.
+  - Done in TDI-06.1 to TDI-06.3 and TDI-06.5 to TDI-06.7: kernels, dense grids, precision near zeros and memory. No GPU is required at the measured sizes (TDI-06.4). Missing: a run on a real cluster; Slurm and HTCondor were tested on one node only.
 
 - [x] **Native sampled Michelson (bounded parity)**: Rust tabulated Hermite delays, noncommutative chains, centered interpolation and sample-parallel phase/fractional-frequency X/Y/Z for TDI-1/TDI-2; Python oracle retained. CI and [CReMA pilot 52422371296](https://github.com/guillaumeboileaupro/LISA-TDI/actions/runs/52422371296) passed; max absolute TDI-2 fractional-frequency difference 2.14e-28 and bit-identical one/four-worker output. Direct orbit propagation and arbitrary broadband strain remain separate.
 
