@@ -114,3 +114,53 @@ segments between more workers or tasks comes before a GPU version.
 - One machine, single runs: times vary by about 15 %.
 - The 80-bit sum checks arithmetic only, not paths or angular resolution.
 - One epoch. The full 57-noise model and the day-long band were not timed here.
+
+## Slurm, HTCondor and Linux packages (TDI-06.5)
+
+### Build and install
+
+```bash
+python -m pip install maturin==1.8.7 ziglang==0.13.0
+bash scripts/build_packages.sh dist-linux python3.11 python3.12
+python3.12 -m venv env
+env/bin/pip install --no-deps dist-linux/gw_*.whl dist-linux/lisa_tdi-*.whl dist-linux/lisa_tdi_native-*-cp312-*.whl
+env/bin/pip install "numpy>=1.26,<3"
+env/bin/python -I scripts/check_installation.py
+```
+
+The output directory contains LISA-TDI, its Rust extension for each Python version, the
+pinned GW-Core and GW-Constants, and SHA-256 sums. `--no-deps` is needed because the
+GW packages are pinned to git revisions: without it, pip would fetch them again.
+
+The check imports the installed packages only, and compares native TDI-2 with the Python
+reference. It passes with Python 3.10 to 3.13, and on AlmaLinux 8 (glibc 2.28, the
+oldest supported).
+
+### Run on a cluster
+
+`examples/distributed` splits one sampled TDI computation between batch tasks.
+
+```bash
+export PYTHON=$PWD/env/bin/python
+cd examples/distributed
+$PYTHON sampled_tdi.py example run          # or your own links and delays
+$PYTHON sampled_tdi.py prepare run --links run/links.f64 --delays run/delays.npz --cadence-s 0.25 --tasks 6
+bash slurm.sh run --partition=NAME          # Slurm: job array, then merge
+bash htcondor.sh run                        # or HTCondor: DAGMan
+```
+
+The result is `run/xyz.f64`. If a task fails, submit the same run again: complete parts
+are kept. The merge refuses missing or damaged parts and changed inputs. Resources for
+each task are set in the two scripts: 2 cores, 1 GB, 10 minutes with Slurm.
+
+`scripts/check_schedulers.sh` runs this example in a container with a real one-node
+Slurm 23.11 or HTCondor 23.4, from the wheels. With both, 6 tasks give a file identical
+to that of a single task.
+
+### Limits
+
+- Linux x86_64 only. Packages are built, not published.
+- Schedulers were tested on one node with a local disk, not on a cluster or a network
+  file system. The run directory must be shared between nodes.
+- Only sampled TDI is split by this example. The conda recipe covers the Python package
+  alone and was not tested.
